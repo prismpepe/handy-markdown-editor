@@ -342,3 +342,9 @@ def test_設定を続けて保存しても_先の書き込みが消えない(api
     assert prefs.get("layout_v") == 2                      # 途中の書き込みで消えていない
     assert prefs.get("zoom") == {"value": 1.5, "fit": False} and prefs.get("split") == 40
     assert prefs.get("view") in ("triple", "split", "edit", "preview")
+
+
+def test_第三者のライセンス文を画面へ渡せる():
+    """exe 単体で配っても読めるよう、同梱した THIRD_PARTY_NOTICES.md を返す。"""
+    text = mdeditor.Api(None).get_notices()
+    assert "elkjs" in text and "Eclipse Public License" in text

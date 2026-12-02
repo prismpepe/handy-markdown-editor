@@ -340,6 +340,14 @@ class Api:
     def deck_close(self):
         self._deck.close()
 
+    def get_notices(self):
+        """同梱した第三者ライブラリのライセンス文（THIRD_PARTY_NOTICES.md）を返す。読めなければ空。"""
+        try:
+            with open(resource_path("THIRD_PARTY_NOTICES.md"), encoding="utf-8") as f:
+                return f.read()
+        except OSError:
+            return ""
+
     def get_prefs(self):
         return self._all_prefs(load_settings())
 
