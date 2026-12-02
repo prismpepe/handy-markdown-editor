@@ -410,18 +410,20 @@ select, input[type=number] { font: inherit; color: var(--fg); background: var(--
 #fveil { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; z-index: 50; }
 #fveil[hidden] { display: none; }
 /* 第三者ライセンスの表示 */
-#lveil { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; z-index: 50; }
-#lveil[hidden] { display: none; }
-#ldlg { background: var(--bg); color: var(--fg); border: 1px solid var(--border); border-radius: 10px;
+#licveil { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; z-index: 50; }
+#licveil[hidden] { display: none; }
+#licdlg { background: var(--bg); color: var(--fg); border: 1px solid var(--border); border-radius: 10px;
   padding: 14px 16px; width: min(900px, 94vw); height: 86vh; display: flex; flex-direction: column; font: 14px/1.5 "Yu Gothic UI", "Segoe UI", sans-serif; }
-#ldlg h3 { margin: 0 0 6px; }
-#ldlg .hint { margin: 0 0 8px; color: var(--muted); font-size: 12px; }
-#lText { flex: 1; min-height: 0; margin: 0; overflow: auto; border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px;
+#licdlg h3 { margin: 0 0 6px; }
+#licdlg .hint { margin: 0 0 8px; color: var(--muted); font-size: 12px; }
+#licText { flex: 1; min-height: 0; margin: 0; overflow: auto; border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px;
   font: 12px/1.45 Consolas, "BIZ UDGothic", monospace; white-space: pre-wrap; word-break: break-all; user-select: text; }
-#ldlg .row { display: flex; gap: 8px; margin-top: 10px; }
+#licdlg .row { display: flex; gap: 8px; margin-top: 10px; }
 #fdlg { background: var(--bg); color: var(--fg); border: 1px solid var(--border); border-radius: 10px;
   padding: 14px 16px; width: fit-content; max-width: 94vw; max-height: 90vh; overflow: auto; font: 14px/1.5 "Yu Gothic UI", "Segoe UI", sans-serif; }
 #fdlg h3 { margin: 0 0 6px; }
+#fdlg h4.sec { margin: 10px 0 6px; font-size: 15px; }
+#fdlg hr.sec { border: 0; border-top: 1px solid var(--border); margin: 16px 0 4px; }
 #fdlg .hint { margin: 0 0 12px; color: var(--muted); font-size: 12px; }
 #fdlg .hint { max-width: 520px; }
 #ftable { border-collapse: collapse; width: auto; }
@@ -490,7 +492,7 @@ select, input[type=number] { font: inherit; color: var(--fg); background: var(--
   <button id="bSaveAs" title="Ctrl+Shift+S">名前を付けて保存</button>
   <span class="sep"></span>
   <button id="bReload" title="F5">↻ 更新</button>
-  <button id="btnFont" title="表示フォントの設定">🔤 フォント</button>
+  <button id="btnFont" title="表示フォントと、図（Mermaid）の設定">⚙ 表示設定</button>
   <button id="btnLic" title="このアプリが含む第三者のライブラリのライセンスを見る">ⓘ ライセンス</button>
   <span class="sep"></span>
   <span class="group"><span class="label">表示</span>
@@ -742,23 +744,27 @@ select, input[type=number] { font: inherit; color: var(--fg); background: var(--
     <div class="btns"><button id="tInsert" class="primary">文書に挿入</button><button id="tSave">JSON ファイルに保存…</button><button id="tClose">閉じる</button></div>
   </div>
 </div>
-<div id="lveil" hidden>
-  <div id="ldlg" role="dialog" aria-label="第三者のライセンス">
+<div id="licveil" hidden>
+  <div id="licdlg" role="dialog" aria-label="第三者のライセンス">
     <h3>第三者のライセンス</h3>
     <p class="hint">このアプリが含む、第三者のライブラリの著作権表示とライセンス文です（配布 zip の THIRD_PARTY_NOTICES.md と同じ内容）。このアプリ自身のライセンスは MIT です。</p>
-    <pre id="lText"></pre>
-    <div class="row"><span class="grow" style="flex:1"></span><button id="lClose" class="primary">閉じる</button></div>
+    <pre id="licText"></pre>
+    <div class="row"><span class="grow" style="flex:1"></span><button id="licClose" class="primary">閉じる</button></div>
   </div>
 </div>
 <div id="fveil" hidden>
-  <div id="fdlg" role="dialog" aria-label="表示フォントの設定">
-    <h3>表示フォントの設定</h3>
+  <div id="fdlg" role="dialog" aria-label="表示設定">
+    <h3>表示設定</h3>
+    <h4 class="sec">表示フォント</h4>
     <p class="hint">「画面」はボタン・一覧など、「編集欄」は文章を書く場所、「本文」「見出し」「コード」はプレビュー（印刷・PDF を含む）の文字、「図・グラフ」は Mermaid と Vega-Lite の文字です。フォント名は1つだけ設定します。入力欄を押すと候補が出て、文字を打つと絞り込まれます。各行の「既定」でその部分を既定に戻せます。変更はすぐ画面に反映され、次回の起動にも引き継がれます。</p>
     <table id="ftable"></table>
     <datalist id="fontlist"></datalist>
+    <div class="row"><button id="fdReset">フォントをすべて既定に戻す</button></div>
+    <hr class="sec">
+    <h4 class="sec">Mermaid（図）</h4>
     <div class="row" style="margin-top:12px"><label>図（Mermaid）の版: <select id="fMermaid"><option value="auto">自動（従来の 11 で描き、描けない種類だけ 12）</option><option value="11">11 だけ（従来）</option><option value="12">12 だけ</option></select></label></div>
     <p class="hint">既定の「自動」では、今までの図は、従来の 11 で描きます（見た目は変わりません）。ユースケース図など、11 では描けない図の種類だけ、12 で描きます。12 の見た目に統一したいときは、「12 だけ」を選びます。</p>
-    <div class="row"><button id="fdReset">すべて既定に戻す</button><span class="grow"></span><button id="fdClose" class="primary">閉じる</button></div>
+    <div class="row"><span class="grow"></span><button id="fdClose" class="primary">閉じる</button></div>
   </div>
 </div>
 <div id="veil"><div id="dlg"><h3 id="dTitle"></h3><p id="dText"></p><div id="dExtra"></div><div class="btns" id="dBtns"></div></div></div>
@@ -1367,19 +1373,19 @@ $('fMermaid').onchange = async () => {
   await redrawKeepingPosition();
 };
 // ---- 第三者のライセンス（実行ファイル単体で配っても、ライセンス表示を読めるようにする）
-const licDlgOpen = () => !$('lveil').hidden;
-function closeLicDlg() { $('lveil').hidden = true; }
+const licDlgOpen = () => !$('licveil').hidden;
+function closeLicDlg() { $('licveil').hidden = true; }
 async function openLicDlg() {
   let t = '';
   try { t = await api.get_notices(); } catch (e) { t = ''; }
-  $('lText').textContent = t ? t.replace(/<\/?(details|summary)>/g, '') : '第三者のライセンスの文書を読み込めませんでした。配布 zip の THIRD_PARTY_NOTICES.md を見てください。';
-  $('lveil').hidden = false;
-  $('lText').scrollTop = 0;
-  $('lClose').focus();
+  $('licText').textContent = t ? t.replace(/<\/?(details|summary)>/g, '') : '第三者のライセンスの文書を読み込めませんでした。配布 zip の THIRD_PARTY_NOTICES.md を見てください。';
+  $('licveil').hidden = false;
+  $('licText').scrollTop = 0;
+  $('licClose').focus();
 }
 $('btnLic').onclick = openLicDlg;
-$('lClose').onclick = closeLicDlg;
-$('lveil').addEventListener('mousedown', e => { if (e.target === $('lveil')) closeLicDlg(); });
+$('licClose').onclick = closeLicDlg;
+$('licveil').addEventListener('mousedown', e => { if (e.target === $('licveil')) closeLicDlg(); });
 document.addEventListener('keydown', e => { if (licDlgOpen() && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeLicDlg(); } }, true);
 
 $('btnFont').onclick = openFontDlg;

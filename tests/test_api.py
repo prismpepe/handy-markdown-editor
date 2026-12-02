@@ -348,3 +348,12 @@ def test_第三者のライセンス文を画面へ渡せる():
     """exe 単体で配っても読めるよう、同梱した THIRD_PARTY_NOTICES.md を返す。"""
     text = mdeditor.Api(None).get_notices()
     assert "elkjs" in text and "Eclipse Public License" in text
+
+
+def test_画面の_id_は重ならない():
+    """同じ id が 2 つあると、getElementById が先のほうだけを返し、別の画面が開く（ライセンスの画面が検査ルールの画面になった）。"""
+    import re
+    html = open(os.path.join(os.path.dirname(__file__), "..", "ui.html"), encoding="utf-8").read()
+    body = html.split("<script>")[0]
+    ids = re.findall(r'\bid="([^"]+)"', body)
+    assert sorted({x for x in ids if ids.count(x) > 1}) == []
