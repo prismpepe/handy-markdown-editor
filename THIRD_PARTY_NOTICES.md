@@ -273,6 +273,8 @@ EPL-2.0 は、変更を加えたときに、その変更部分のソースの公
 
 このアプリ自身のライセンス（MIT）には、影響しません。
 
+このアプリは、無保証で提供します。elkjs とその作者（Eclipse Layout Kernel の貢献者を含む）は、このアプリについて、保証も責任も負いません。このアプリについての保証や責任は、このアプリの配布者だけが負います（EPL-2.0 の、配布者の責任に関する定めによります）。
+
 ### KaTeX
 
 数式の組版に、KaTeX（`vendor/katex/` の `katex.min.js`、`katex.min.css`、woff2 のフォント）を同梱しています。KaTeX の配布物（npm パッケージ）にも、リポジトリ（GitHub）にも、フォントだけの別のライセンス文は含まれておらず、KaTeX 全体が MIT License で配布されています。ライセンス文は「5. ライセンス文」の MIT License（Khan Academy and other contributors）です。
