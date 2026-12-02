@@ -50,6 +50,8 @@ select, input[type=number] { font: inherit; color: var(--fg); background: var(--
 #toolbar { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; padding: 8px 12px;
   background: var(--side); border-bottom: 1px solid var(--border); }
 #toolbar .sep { width: 1px; height: 22px; background: var(--border); margin: 0 2px; }
+/* 「このアプリについて」は、ほかのボタンと区別するため、一番右に寄せる */
+#toolbar > #btnLic { margin-left: auto; padding: 6px 10px; }
 #toolbar .label { color: var(--muted); font-size: 12px; }
 .group { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; white-space: nowrap; }
 .seg { display: inline-flex; }
@@ -420,6 +422,7 @@ select, input[type=number] { font: inherit; color: var(--fg); background: var(--
 #licdlg dl { margin: 0 0 6px; display: grid; grid-template-columns: max-content 1fr; gap: 2px 14px; }
 #licdlg dt { color: var(--muted); }
 #licdlg dd { margin: 0; user-select: text; }
+#licdlg a.ext { color: var(--link, #0b66c3); text-decoration: underline; cursor: pointer; }
 #licText { flex: 1; min-height: 0; margin: 8px 0 0; overflow: auto; border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px;
   font: 12px/1.45 Consolas, "BIZ UDGothic", monospace; white-space: pre-wrap; word-break: break-all; user-select: text; }
 #licText[hidden] { display: none; }
@@ -498,7 +501,6 @@ select, input[type=number] { font: inherit; color: var(--fg); background: var(--
   <span class="sep"></span>
   <button id="bReload" title="F5">↻ 更新</button>
   <button id="btnFont" title="表示フォントと、図（Mermaid）の設定">⚙ 表示設定</button>
-  <button id="btnLic" title="このアプリについて（バージョン・ライセンス）" aria-label="このアプリについて">ⓘ</button>
   <span class="sep"></span>
   <span class="group"><span class="label">表示</span>
   <span class="seg">
@@ -507,6 +509,7 @@ select, input[type=number] { font: inherit; color: var(--fg); background: var(--
     <button id="vEdit" title="編集だけを広く表示する (Ctrl+3)">編集のみ</button>
     <button id="vPrev" title="プレビューだけを広く表示する (Ctrl+4)">プレビューのみ</button>
   </span></span>
+  <button id="btnLic" title="このアプリについて（バージョン・ライセンス）" aria-label="このアプリについて">ⓘ</button>
 </div>
 <div id="msg" hidden></div>
 <div id="body">
@@ -756,7 +759,8 @@ select, input[type=number] { font: inherit; color: var(--fg); background: var(--
     <dl>
       <dt>ライセンス</dt><dd>MIT License</dd>
       <dt>著作権</dt><dd>Copyright (c) 2026 Hidetoshi 'PePe' Amemiya</dd>
-      <dt>公開場所</dt><dd>https://github.com/prismpepe/handy-markdown-editor</dd>
+      <dt>公開場所</dt><dd><a href="https://github.com/prismpepe/handy-markdown-editor" class="ext">https://github.com/prismpepe/handy-markdown-editor</a></dd>
+      <dt>最新版の確認</dt><dd><a href="https://github.com/prismpepe/handy-markdown-editor/releases/latest" class="ext">https://github.com/prismpepe/handy-markdown-editor/releases/latest</a></dd>
     </dl>
     <pre id="licText" hidden></pre>
     <div class="row"><button id="licThird">第三者のライセンスを見る</button><span class="grow" style="flex:1"></span><button id="licClose" class="primary">閉じる</button></div>
@@ -1404,6 +1408,7 @@ async function toggleThirdParty() {
 function openLicDlg() { showThirdParty(false); $('licveil').hidden = false; $('licClose').focus(); }
 $('btnLic').onclick = openLicDlg;
 $('licThird').onclick = toggleThirdParty;
+document.querySelectorAll('#licdlg a.ext').forEach(a => a.addEventListener('click', e => { e.preventDefault(); api.open_external(a.getAttribute('href')); }));
 $('licClose').onclick = closeLicDlg;
 $('licveil').addEventListener('mousedown', e => { if (e.target === $('licveil')) closeLicDlg(); });
 document.addEventListener('keydown', e => { if (licDlgOpen() && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeLicDlg(); } }, true);
