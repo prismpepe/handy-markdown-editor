@@ -92,6 +92,15 @@ def drive():
     flow_ver = js("document.querySelectorAll('%s .diagram')[0].querySelector('svg').getAttribute('viewBox')" % BODY)
     check("同じ文書の従来の図は、11 の描き方のまま（viewBox が 0 0 から始まる。12 では 4 4 から）", flow_ver.startswith('0 0 '), True)
 
+    # --- 12 でだけ効くレイアウト（grid・elk）を指定した図は、最初から 12 で描く
+    fm = '\n'.join(['---', 'config:', '  layout: %s', '---', 'flowchart LR', '  A-->B'])
+    order = lambda code: js("JSON.stringify(mermaidOrderFor(%s))" % json.dumps(code))
+    check("front matter に layout: grid を書いた図は、12 で描く", order(fm % 'grid'), '[12]')
+    check("front matter に layout: elk を書いた図も、12 で描く", order(fm % 'elk'), '[12]')
+    check("layout: dagre の図は、これまでどおり 11 から試す", order(fm % 'dagre'), '[11,12]')
+    check("%%{init}%% に layout を書いた図も、判定できる", order('%%{init: {"layout": "elk"}}%%\nflowchart LR\n  A-->B'), '[12]')
+    check("指定のない図は、11 から試す", order('flowchart LR\n  A-->B'), '[11,12]')
+
     # --- 設定「11 だけ」: ユースケース図は、描けない（従来のまま）
     js("mermaidMode = '11'; null")
     js("svgCache.clear(); updatePreview(); null") if BODY == '#preview' else js("openFile(%s, true); null" % json.dumps(DOC_USE))

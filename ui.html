@@ -916,15 +916,22 @@ function loadMermaid(ver) {
 }
 function mermaidInitAll(theme) { for (const m of Object.values(mermaidInst)) m.initialize(mermaidConfig(theme)); }
 function mermaidLoadedVersions() { return Object.keys(mermaidInst).map(Number).sort(); }
+// レイアウトの方式 grid・elk は、12 でだけ効く（11 では、指定が黙って無視され、dagre で描かれる）。図の先頭の設定（front matter や %%{init}%%）に書いてあれば、最初から 12 で描く
+const MERMAID_V12_LAYOUT = /(^|\n)\s*layout\s*:\s*['"]?(grid|elk)\b|["']layout["']\s*:\s*["'](grid|elk)["']/;
+function mermaidOrderFor(code) {
+  if (mermaidMode === '12') return [12];
+  if (mermaidMode === '11') return [11];
+  return MERMAID_V12_LAYOUT.test(code) ? [12] : [11, 12];
+}
 async function mermaidRender(id, code, host) {
-  const order = mermaidMode === '12' ? [12] : mermaidMode === '11' ? [11] : [11, 12];
+  const order = mermaidOrderFor(code);
   let first = null;
   for (let i = 0; i < order.length; i++) {
     let m;
     try { m = await loadMermaid(order[i]); } catch (e) { throw first || e; }
     try { return await m.render(id, code, host); }
     catch (e) {
-      if (i < order.length - 1 && /No diagram type detected/i.test(String((e && (e.message || e.str)) || e))) {
+      if (i < order.length - 1 && /No diagram type detected|Unknown layout algorithm/i.test(String((e && (e.message || e.str)) || e))) {
         first = e;
         document.getElementById('d' + id)?.remove(); document.getElementById(id)?.remove();      // 失敗した描画が残す作業用の要素
         continue;                                                                                // 11 が知らない図の種類。12 で描く
