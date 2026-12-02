@@ -1,4 +1,4 @@
-"""「ⓘ ライセンス」ボタンで、第三者のライセンス文が読めることを、実際の画面で確かめる。
+"""「ⓘ」ボタンの「このアプリについて」で、バージョンと第三者のライセンス文が読めることを、実際の画面で確かめる。
 
     .venv\Scripts\python tests\gui_check_license.py
 """
@@ -45,22 +45,29 @@ def wait(code, timeout=20):
 
 def drive():
     time.sleep(6)
-    check("初めは、ライセンスの画面が隠れている", js("document.getElementById('licveil').hidden"), True)
-    js("document.getElementById('btnLic').click(); null")
-    ok = wait("document.getElementById('licText').textContent.length > 1000")
-    check("ボタンを押すと、画面が開き、ライセンス文が入る", [ok, js("document.getElementById('licveil').hidden")], [True, False])
-    vis = js("(function(){const d = document.getElementById('licdlg'); const r = d.getBoundingClientRect(); return [r.width > 300 && r.height > 300, d.getAttribute('aria-label')];})()")
-    check("実際に画面に出ていて、第三者のライセンスの画面である（ほかの画面ではない）", vis, [True, '第三者のライセンス'])
-    txt = js("document.getElementById('licText').textContent")
-    check("elkjs の EPL-2.0 の注記が読める", [('elkjs' in txt), ('Eclipse Public License' in txt)], [True, True])
-    check("details・summary のタグは、見えない", ('<details>' in txt) or ('<summary>' in txt), False)
+    g = lambda i: "document.getElementById('%s')" % i
+    check("初めは、画面が隠れている", js(g('licveil') + ".hidden"), True)
+    js(g('btnLic') + ".click(); null")
+    time.sleep(.5)
+    vis = js("(function(){const d = %s; const r = d.getBoundingClientRect(); return [r.width > 300 && r.height > 100, d.getAttribute('aria-label')];})()" % g('licdlg'))
+    check("実際に画面に出ていて、「このアプリについて」の画面である", vis, [True, 'このアプリについて'])
+    txt = js(g('licdlg') + ".textContent")
+    check("バージョン・ライセンス・著作権が出ている", [('バージョン ' + mdeditor.APP_VERSION) in txt, 'MIT License' in txt, 'Copyright' in txt], [True, True, True])
+    check("初めは、第三者のライセンス文は出ていない", js(g('licText') + ".hidden"), True)
+    js(g('licThird') + ".click(); null")
+    ok = wait(g('licText') + ".textContent.length > 1000")
+    t = js(g('licText') + ".textContent")
+    check("「第三者のライセンスを見る」で、文が出る（elkjs の EPL-2.0 を含む）", [ok, js(g('licText') + ".hidden"), 'elkjs' in t, 'Eclipse Public License' in t], [True, False, True, True])
+    check("details・summary のタグは、見えない", ('<details>' in t) or ('<summary>' in t), False)
+    js(g('licThird') + ".click(); null")
+    check("もう一度押すと、隠れる", js(g('licText') + ".hidden"), True)
     js("document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true})); null")
     time.sleep(.3)
-    check("Esc で閉じる", js("document.getElementById('licveil').hidden"), True)
-    js("document.getElementById('btnLic').click(); null")
-    time.sleep(.5)
-    js("document.getElementById('licClose').click(); null")
-    check("「閉じる」で閉じる", js("document.getElementById('licveil').hidden"), True)
+    check("Esc で閉じる", js(g('licveil') + ".hidden"), True)
+    js(g('btnLic') + ".click(); null")
+    time.sleep(.4)
+    js(g('licClose') + ".click(); null")
+    check("「閉じる」で閉じる", js(g('licveil') + ".hidden"), True)
     print("RESULT", sum(results), "/", len(results), flush=True)
     api._dirty = False
     api._closing = True

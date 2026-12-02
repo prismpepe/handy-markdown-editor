@@ -409,16 +409,21 @@ select, input[type=number] { font: inherit; color: var(--fg); background: var(--
 @media (max-width: 640px) { #mBody { grid-template-columns: 1fr; } }
 #fveil { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; z-index: 50; }
 #fveil[hidden] { display: none; }
-/* 第三者ライセンスの表示 */
+/* このアプリについて（バージョン・ライセンス） */
 #licveil { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; z-index: 50; }
 #licveil[hidden] { display: none; }
 #licdlg { background: var(--bg); color: var(--fg); border: 1px solid var(--border); border-radius: 10px;
-  padding: 14px 16px; width: min(900px, 94vw); height: 86vh; display: flex; flex-direction: column; font: 14px/1.5 "Yu Gothic UI", "Segoe UI", sans-serif; }
-#licdlg h3 { margin: 0 0 6px; }
-#licdlg .hint { margin: 0 0 8px; color: var(--muted); font-size: 12px; }
-#licText { flex: 1; min-height: 0; margin: 0; overflow: auto; border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px;
+  padding: 14px 18px; width: min(900px, 94vw); max-height: 90vh; display: flex; flex-direction: column; font: 14px/1.5 "Yu Gothic UI", "Segoe UI", sans-serif; }
+#licdlg.open { height: 86vh; }
+#licdlg h3 { margin: 0; font-size: 18px; }
+#licdlg .ver { color: var(--muted); margin: 0 0 8px; }
+#licdlg dl { margin: 0 0 6px; display: grid; grid-template-columns: max-content 1fr; gap: 2px 14px; }
+#licdlg dt { color: var(--muted); }
+#licdlg dd { margin: 0; user-select: text; }
+#licText { flex: 1; min-height: 0; margin: 8px 0 0; overflow: auto; border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px;
   font: 12px/1.45 Consolas, "BIZ UDGothic", monospace; white-space: pre-wrap; word-break: break-all; user-select: text; }
-#licdlg .row { display: flex; gap: 8px; margin-top: 10px; }
+#licText[hidden] { display: none; }
+#licdlg .row { display: flex; gap: 8px; margin-top: 12px; }
 #fdlg { background: var(--bg); color: var(--fg); border: 1px solid var(--border); border-radius: 10px;
   padding: 14px 16px; width: fit-content; max-width: 94vw; max-height: 90vh; overflow: auto; font: 14px/1.5 "Yu Gothic UI", "Segoe UI", sans-serif; }
 #fdlg h3 { margin: 0 0 6px; }
@@ -493,7 +498,7 @@ select, input[type=number] { font: inherit; color: var(--fg); background: var(--
   <span class="sep"></span>
   <button id="bReload" title="F5">↻ 更新</button>
   <button id="btnFont" title="表示フォントと、図（Mermaid）の設定">⚙ 表示設定</button>
-  <button id="btnLic" title="このアプリが含む第三者のライブラリのライセンスを見る">ⓘ ライセンス</button>
+  <button id="btnLic" title="このアプリについて（バージョン・ライセンス）" aria-label="このアプリについて">ⓘ</button>
   <span class="sep"></span>
   <span class="group"><span class="label">表示</span>
   <span class="seg">
@@ -745,11 +750,16 @@ select, input[type=number] { font: inherit; color: var(--fg); background: var(--
   </div>
 </div>
 <div id="licveil" hidden>
-  <div id="licdlg" role="dialog" aria-label="第三者のライセンス">
-    <h3>第三者のライセンス</h3>
-    <p class="hint">このアプリが含む、第三者のライブラリの著作権表示とライセンス文です（配布 zip の THIRD_PARTY_NOTICES.md と同じ内容）。このアプリ自身のライセンスは MIT です。</p>
-    <pre id="licText"></pre>
-    <div class="row"><span class="grow" style="flex:1"></span><button id="licClose" class="primary">閉じる</button></div>
+  <div id="licdlg" role="dialog" aria-label="このアプリについて">
+    <h3>Handy Markdown Editor</h3>
+    <p class="ver">バージョン __APP_VERSION__</p>
+    <dl>
+      <dt>ライセンス</dt><dd>MIT License</dd>
+      <dt>著作権</dt><dd>Copyright (c) 2026 Hidetoshi 'PePe' Amemiya</dd>
+      <dt>公開場所</dt><dd>https://github.com/prismpepe/handy-markdown-editor</dd>
+    </dl>
+    <pre id="licText" hidden></pre>
+    <div class="row"><button id="licThird">第三者のライセンスを見る</button><span class="grow" style="flex:1"></span><button id="licClose" class="primary">閉じる</button></div>
   </div>
 </div>
 <div id="fveil" hidden>
@@ -1372,18 +1382,28 @@ $('fMermaid').onchange = async () => {
   mermaidMode = $('fMermaid').value; prefs.mermaid = mermaidMode; api.set_prefs({ mermaid: mermaidMode });
   await redrawKeepingPosition();
 };
-// ---- 第三者のライセンス（実行ファイル単体で配っても、ライセンス表示を読めるようにする）
+// ---- このアプリについて（実行ファイル単体で配っても、バージョンとライセンス表示を読めるようにする）
 const licDlgOpen = () => !$('licveil').hidden;
-function closeLicDlg() { $('licveil').hidden = true; }
-async function openLicDlg() {
-  let t = '';
-  try { t = await api.get_notices(); } catch (e) { t = ''; }
-  $('licText').textContent = t ? t.replace(/<\/?(details|summary)>/g, '') : '第三者のライセンスの文書を読み込めませんでした。配布 zip の THIRD_PARTY_NOTICES.md を見てください。';
-  $('licveil').hidden = false;
-  $('licText').scrollTop = 0;
-  $('licClose').focus();
+function closeLicDlg() { $('licveil').hidden = true; showThirdParty(false); }
+function showThirdParty(on) {
+  $('licText').hidden = !on;
+  $('licdlg').classList.toggle('open', on);
+  $('licThird').textContent = on ? '第三者のライセンスを隠す' : '第三者のライセンスを見る';
 }
+async function toggleThirdParty() {
+  if ($('licText').hidden) {
+    if (!$('licText').textContent) {
+      let t = '';
+      try { t = await api.get_notices(); } catch (e) { t = ''; }
+      $('licText').textContent = t ? t.replace(/<\/?(details|summary)>/g, '') : '第三者のライセンスの文書を読み込めませんでした。配布 zip の THIRD_PARTY_NOTICES.md を見てください。';
+    }
+    showThirdParty(true);
+    $('licText').scrollTop = 0;
+  } else showThirdParty(false);
+}
+function openLicDlg() { showThirdParty(false); $('licveil').hidden = false; $('licClose').focus(); }
 $('btnLic').onclick = openLicDlg;
+$('licThird').onclick = toggleThirdParty;
 $('licClose').onclick = closeLicDlg;
 $('licveil').addEventListener('mousedown', e => { if (e.target === $('licveil')) closeLicDlg(); });
 document.addEventListener('keydown', e => { if (licDlgOpen() && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeLicDlg(); } }, true);
