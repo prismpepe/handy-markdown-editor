@@ -264,7 +264,7 @@ class Api:
         self._md = make_renderer()
         self._lint_md = make_renderer()          # 検査用（描画と同じ変換器を、別のスレッドで共有しない）
         self._lint_lock = threading.Lock()
-        self._mermaid = None
+        self._mermaid = {}
         self._vendor = {}
         self._picked_templates = set()      # 利用者が「ファイルを選ぶ」で選んだテンプレート（正規化したパス）
         self._doc_dir = None      # いま編集中の文書のフォルダー（Vega-Lite のデータ読み込みの基準）
@@ -1085,12 +1085,17 @@ class Api:
         except OSError:
             return None
 
-    def get_mermaid(self):
-        """Mermaid 本体。図があるときだけ画面が取りに来る（3.5MB あるため）。"""
-        if self._mermaid is None:
-            with open(resource_path("vendor/mermaid.min.js"), encoding="utf-8") as f:
-                self._mermaid = f.read()
-        return self._mermaid
+    def get_mermaid(self, version=11):
+        """Mermaid 本体。図があるときだけ画面が取りに来る（11 が 3.5MB、12 が 5.5MB あるため）。
+
+        11 は、従来の版（既定）。12 は、ユースケース図など、11 では描けない新しい図の種類のために同梱している。
+        画面が、11 で描けないときだけ、12 を取りに来る（設定で、12 だけにもできる）。
+        """
+        name = "mermaid12.min.js" if version == 12 else "mermaid.min.js"
+        if name not in self._mermaid:
+            with open(resource_path("vendor/" + name), encoding="utf-8") as f:
+                self._mermaid[name] = f.read()
+        return self._mermaid[name]
 
     # Vega-Lite 用のライブラリ。vendor/ に置いた3ファイルだけを、グラフがあるときに画面が取りに来る
     _VENDOR_FILES = {

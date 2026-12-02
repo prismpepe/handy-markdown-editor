@@ -737,6 +737,8 @@ select, input[type=number] { font: inherit; color: var(--fg); background: var(--
     <p class="hint">「画面」はボタン・一覧など、「編集欄」は文章を書く場所、「本文」「見出し」「コード」はプレビュー（印刷・PDF を含む）の文字、「図・グラフ」は Mermaid と Vega-Lite の文字です。フォント名は1つだけ設定します。入力欄を押すと候補が出て、文字を打つと絞り込まれます。各行の「既定」でその部分を既定に戻せます。変更はすぐ画面に反映され、次回の起動にも引き継がれます。</p>
     <table id="ftable"></table>
     <datalist id="fontlist"></datalist>
+    <div class="row" style="margin-top:12px"><label>図（Mermaid）の版: <select id="fMermaid"><option value="auto">自動（従来の 11 で描き、描けない種類だけ 12）</option><option value="11">11 だけ（従来）</option><option value="12">12 だけ</option></select></label></div>
+    <p class="hint">既定の「自動」では、今までの図は、従来の 11 で描きます（見た目は変わりません）。ユースケース図など、11 では描けない図の種類だけ、12 で描きます。12 の見た目に統一したいときは、「12 だけ」を選びます。</p>
     <div class="row"><button id="fdReset">すべて既定に戻す</button><span class="grow"></span><button id="fdClose" class="primary">閉じる</button></div>
   </div>
 </div>
@@ -817,7 +819,7 @@ const scheduleCounters = () => { clearTimeout(counterTimer); counterTimer = setT
 let renderSeq = 0, previewTimer = null, followCursor = false;
 let previewSettled = Promise.resolve();
 const svgCache = new Map();           // 図の記述 → 描いた SVG（打鍵のたびに描き直さない）
-let mermaidReady = null, diagramSeq = 0;
+let diagramSeq = 0;
 
 function schedulePreview(delay = 200) { clearTimeout(previewTimer); previewTimer = setTimeout(updatePreview, delay); }
 
@@ -843,7 +845,7 @@ async function updatePreview(resetScroll) {
 }
 
 // 図の記憶は「記述＋置き場所の幅」で引く。ガントは幅で全体の大きさを決めるため、幅が変われば描き直す
-const diagramKey = (el, code) => el.offsetWidth + '|' + code;
+const diagramKey = (el, code) => mermaidMode + '|' + el.offsetWidth + '|' + code;
 
 // ---- 数式（KaTeX）。```math、$$ ... $$、文中の $...$ は、Python が <div|span class="math"> に包んで渡す
 let katexReady = null;
@@ -891,23 +893,52 @@ function applyCachedDiagrams() {
   });
 }
 
-function loadMermaid() {
-  if (!mermaidReady) mermaidReady = api.get_mermaid().then(async src => {
+// Mermaid は、2 つの版を同梱している。11 は従来の版（既定）。12 は、ユースケース図など、11 では描けない図の種類のため。
+// 設定（mermaidMode）が「自動」なら、11 で描き、11 が図の種類を認識できないときだけ、12 で描く。どちらも必要になったときに読み込む
+const mermaidLoads = {}, mermaidInst = {};
+let mermaidMode = 'auto';
+function loadMermaid(ver) {
+  ver = ver === 12 ? 12 : 11;
+  if (!mermaidLoads[ver]) mermaidLoads[ver] = api.get_mermaid(ver).then(async src => {
+    // どちらの版も、読み込むと window.mermaid に自分を入れる。取り違えないよう、読み込んだ直後に、その版を控えて、前の版に戻す
+    const before = window.mermaid;
     const s = document.createElement('script'); s.textContent = src; document.head.appendChild(s);
-    window.mermaid.initialize(mermaidConfig());
+    const m = window.mermaid;
+    if (before && before !== m) window.mermaid = before;
+    m.initialize(mermaidConfig());
     // Architecture Diagram の追加アイコン。同梱のアイコン集を、使われたときだけ読み込む
     const packs = await api.list_icon_packs();
-    if (packs.length) window.mermaid.registerIconPacks(packs.map(name => ({ name, loader: () => api.get_icon_pack(name).then(t => JSON.parse(t)) })));
-    return window.mermaid;
-  });
-  return mermaidReady;
+    if (packs.length) m.registerIconPacks(packs.map(name => ({ name, loader: () => api.get_icon_pack(name).then(t => JSON.parse(t)) })));
+    mermaidInst[ver] = m;
+    return m;
+  }).catch(e => { mermaidLoads[ver] = null; throw e; });
+  return mermaidLoads[ver];
+}
+function mermaidInitAll(theme) { for (const m of Object.values(mermaidInst)) m.initialize(mermaidConfig(theme)); }
+function mermaidLoadedVersions() { return Object.keys(mermaidInst).map(Number).sort(); }
+async function mermaidRender(id, code, host) {
+  const order = mermaidMode === '12' ? [12] : mermaidMode === '11' ? [11] : [11, 12];
+  let first = null;
+  for (let i = 0; i < order.length; i++) {
+    let m;
+    try { m = await loadMermaid(order[i]); } catch (e) { throw first || e; }
+    try { return await m.render(id, code, host); }
+    catch (e) {
+      if (i < order.length - 1 && /No diagram type detected/i.test(String((e && (e.message || e.str)) || e))) {
+        first = e;
+        document.getElementById('d' + id)?.remove(); document.getElementById(id)?.remove();      // 失敗した描画が残す作業用の要素
+        continue;                                                                                // 11 が知らない図の種類。12 で描く
+      }
+      throw e;
+    }
+  }
 }
 
 async function renderDiagrams(seq) {
   const blocks = [...document.querySelectorAll('#preview pre.mermaid-src')];
   if (!blocks.length) return;
   let mermaid;
-  try { mermaid = await loadMermaid(); } catch (e) { mermaidReady = null; status('図の描画部品を読み込めませんでした', true); return; }
+  try { mermaid = await loadMermaid(mermaidMode === '12' ? 12 : 11); } catch (e) { status('図の描画部品を読み込めませんでした', true); return; }
   for (const pre of blocks) {
     if (seq !== renderSeq) return;
     const code = pre.textContent, id = 'mmd' + (++diagramSeq);
@@ -918,7 +949,7 @@ async function renderDiagrams(seq) {
     d.style.minHeight = pre.offsetHeight + 'px';      // 描いている間、下の内容が跳ねないように
     pre.replaceWith(d);
     try {
-      const { svg } = await mermaid.render(id, code, d);
+      const { svg } = await mermaidRender(id, code, d);
       if (seq !== renderSeq) return;
       svgCache.set(key, svg);
       d.innerHTML = svg; d.style.minHeight = '';
@@ -1155,7 +1186,7 @@ function applyFonts() {
   const k = (fontPref('ui').size || FONT_PARTS.ui.size) / FONT_PARTS.ui.size;   // 画面の部品は、全体を拡大縮小して大きさを合わせる
   for (const id of ['toolbar', 'side', 'top', 'status', 'fmt']) $(id).style.zoom = k === 1 ? '' : k;
   svgCache.clear(); vegaCache.clear();          // 図の文字が変わるので、描いたものの記憶は使えない
-  if (window.mermaid) window.mermaid.initialize(mermaidConfig());
+  mermaidInitAll();
   if (typeof cm !== 'undefined' && cm) cm.refresh();    // 文字の幅が変わるので、編集欄の寸法を測り直す
 }
 
@@ -1272,6 +1303,7 @@ function buildFontRows() {
 
 async function openFontDlg() {
   buildFontRows();
+  $('fMermaid').value = mermaidMode;
   $('fveil').hidden = false;
   if (!fontListLoaded) {
     fontListLoaded = true;
@@ -1304,6 +1336,10 @@ async function onFontInput(e) {
   if (part === 'diagram') await redrawKeepingPosition();
 }
 $('ftable').addEventListener('change', onFontInput);
+$('fMermaid').onchange = async () => {
+  mermaidMode = $('fMermaid').value; prefs.mermaid = mermaidMode; api.set_prefs({ mermaid: mermaidMode });
+  await redrawKeepingPosition();
+};
 $('btnFont').onclick = openFontDlg;
 $('fdClose').onclick = closeFontDlg;
 $('fveil').addEventListener('mousedown', e => { if (e.target === $('fveil')) closeFontDlg(); });
@@ -3089,11 +3125,11 @@ async function printBeforeDiagrams() {
   if (prefs.view === 'edit') { setView('split'); undo.push(() => setView('edit')); }   // 非表示のままでは用紙への収まりを測れない
   const dark = matchMedia('(prefers-color-scheme: dark)').matches;
   const nodes = [...document.querySelectorAll('#preview .diagram[data-src]')];
-  if (dark && nodes.length && window.mermaid) {
+  if (dark && nodes.length && Object.keys(mermaidInst).length) {
     const redraw = async theme => {
-      window.mermaid.initialize(mermaidConfig(theme));
+      mermaidInitAll(theme);
       for (const d of nodes) {
-        try { const { svg } = await window.mermaid.render('mmd' + (++diagramSeq), d.dataset.src, d); d.innerHTML = svg; } catch (e) { /* そのまま */ }
+        try { const { svg } = await mermaidRender('mmd' + (++diagramSeq), d.dataset.src, d); d.innerHTML = svg; } catch (e) { /* そのまま */ }
       }
     };
     await redraw('default');
@@ -3157,6 +3193,7 @@ window.addEventListener('pywebviewready', async () => {
   api = window.pywebview.api;
   cfg = await api.get_initial();
   prefs = cfg.prefs || {};
+  mermaidMode = ['auto', '11', '12'].includes(prefs.mermaid) ? prefs.mermaid : 'auto';
   await MdPrint.init({
     api, content: () => $('preview'), name: () => baseName(doc.path), path: () => doc.path,
     hasDocument: () => cm.getValue().trim().length > 0, beforePrint: printBeforeDiagrams,

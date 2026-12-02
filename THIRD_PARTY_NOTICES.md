@@ -7,7 +7,7 @@ Markdown エディタは、次のライブラリを、配布物（実行ファ�
 - ライセンス文は、各ライブラリの配布元にある実物を、そのまま載せています。
 - 同じ文のライセンスは、1回だけ載せ、それを使うライブラリを並べています。
 - ライブラリの**入れ替えや更新のたびに、このファイルを作り直します。**
-- コピーレフト（同じライセンスでの公開を求める種類）のライセンスのライブラリは、含まれていません。
+- コピーレフト（同じライセンスでの公開を求める種類）のライセンスのライブラリは、**elkjs（EPL-2.0。変更部分のソース公開を求める弱いコピーレフト）だけ**です。変更を加えずに同梱しています（節 4 を参照）。
 
 ## 目次
 
@@ -21,7 +21,8 @@ Markdown エディタは、次のライブラリを、配布物（実行ファ�
 
 | ライブラリ | 版 | ライセンス | 用途 |
 | --- | --- | --- | --- |
-| Mermaid | 11.17.2 | MIT | 図の描画（`vendor/mermaid.min.js`） |
+| Mermaid | 11.17.2 | MIT | 図の描画（`vendor/mermaid.min.js`。従来の版。既定で使う） |
+| Mermaid | 12.4.1 | MIT | 図の描画（`vendor/mermaid12.min.js`。ユースケース図など、11 で描けない図の種類に使う） |
 | Vega | 6.4.0 | BSD-3-Clause | グラフの描画（`vendor/vega.min.js`） |
 | Vega-Lite | 6.5.0 | BSD-3-Clause | グラフの描画（`vendor/vega-lite.min.js`） |
 | vega-embed | 7.3.0 | BSD-3-Clause | グラフの描画（`vendor/vega-embed.min.js`） |
@@ -41,16 +42,22 @@ Markdown エディタは、次のライブラリを、配布物（実行ファ�
 
 Mermaid・Vega・Vega-Lite・vega-embed は、ビルド済みの JavaScript として同梱しています。それぞれは、次の npm パッケージ（依存を含む本番用の依存の木）の、一部または全部を、内部に含みます。**含む可能性のあるものをすべて載せているので、実際に含まれる数より多いことがあります。**
 
-パッケージ数: 174
+パッケージ数: 191
 
 | パッケージ | 版 | ライセンス |
 | --- | --- | --- |
 | @antfu/install-pkg | 2.1.0 | MIT |
 | @braintree/sanitize-url | 7.1.2 | MIT |
+| @chevrotain/cst-dts-gen | 13.2.0 | Apache-2.0 |
+| @chevrotain/gast | 13.2.0 | Apache-2.0 |
+| @chevrotain/regexp-to-ast | 13.2.0 | Apache-2.0 |
 | @chevrotain/types | 11.1.2 | Apache-2.0 |
+| @chevrotain/types | 13.2.0 | Apache-2.0 |
+| @chevrotain/utils | 13.2.0 | Apache-2.0 |
 | @iconify/types | 2.0.0 | MIT |
 | @iconify/utils | 3.1.7 | MIT |
 | @mermaid-js/parser | 1.2.1 | MIT |
+| @mermaid-js/parser | 2.0.1 | MIT |
 | @types/d3 | 7.4.3 | MIT |
 | @types/d3-array | 3.2.2 | MIT |
 | @types/d3-axis | 3.0.6 | MIT |
@@ -76,6 +83,7 @@ Mermaid・Vega・Vega-Lite・vega-embed は、ビルド済みの JavaScript と�
 | @types/d3-scale | 4.0.9 | MIT |
 | @types/d3-scale-chromatic | 3.1.0 | MIT |
 | @types/d3-selection | 3.0.12 | MIT |
+| @types/d3-selection | 3.0.13 | MIT |
 | @types/d3-shape | 3.2.0 | MIT |
 | @types/d3-time | 3.0.4 | MIT |
 | @types/d3-time-format | 4.0.3 | MIT |
@@ -88,19 +96,22 @@ Mermaid・Vega・Vega-Lite・vega-embed は、ビルド済みの JavaScript と�
 | @upsetjs/venn.js | 2.0.0 | MIT |
 | ansi-regex | 6.5.0 | MIT |
 | ansi-styles | 6.2.3 | MIT |
+| chevrotain | 13.2.0 | Apache-2.0 |
 | cliui | 9.0.1 | ISC |
+| commander | 15.1.0 | MIT |
+| commander | 2.20.3 | MIT |
 | commander | 7.2.0 | MIT |
 | commander | 8.3.0 | MIT |
-| commander | 2.20.3 | MIT |
 | cose-base | 1.0.3 | MIT |
 | cose-base | 2.2.0 | MIT |
 | cytoscape | 3.34.4 | MIT |
+| cytoscape | 3.35.0 | MIT |
 | cytoscape-cose-bilkent | 4.1.0 | MIT |
 | cytoscape-fcose | 2.2.0 | MIT |
 | d3 | 7.9.2 | ISC |
-| d3-array | 3.2.5 | ISC |
 | d3-array | 2.12.1 | BSD-3-Clause |
 | d3-array | 3.2.4 | ISC |
+| d3-array | 3.2.5 | ISC |
 | d3-axis | 3.0.1 | ISC |
 | d3-brush | 3.0.1 | ISC |
 | d3-chord | 3.0.2 | ISC |
@@ -118,8 +129,8 @@ Mermaid・Vega・Vega-Lite・vega-embed は、ビルド済みの JavaScript と�
 | d3-geo-projection | 4.0.0 | ISC |
 | d3-hierarchy | 3.1.3 | ISC |
 | d3-interpolate | 3.0.2 | ISC |
-| d3-path | 3.1.1 | ISC |
 | d3-path | 1.0.9 | BSD-3-Clause |
+| d3-path | 3.1.1 | ISC |
 | d3-polygon | 3.0.2 | ISC |
 | d3-quadtree | 3.0.2 | ISC |
 | d3-random | 3.0.2 | ISC |
@@ -138,8 +149,11 @@ Mermaid・Vega・Vega-Lite・vega-embed は、ビルド済みの JavaScript と�
 | dayjs | 1.11.23 | MIT |
 | delaunator | 5.1.0 | ISC |
 | dompurify | 3.4.17 | (MPL-2.0 OR Apache-2.0) |
+| dompurify | 3.5.0 | (MPL-2.0 OR Apache-2.0) |
+| elkjs | 0.12.2 | EPL-2.0（EPL-2.0 と GPL-3.0-or-later の選択。EPL-2.0 を選んで使う） |
 | emoji-regex | 10.6.0 | MIT |
 | es-toolkit | 1.53.1 | MIT |
+| es-toolkit | 1.53.2 | MIT |
 | escalade | 3.2.0 | MIT |
 | fast-json-patch | 3.1.1 | MIT |
 | fastdom | 1.0.12 | MIT |
@@ -152,12 +166,15 @@ Mermaid・Vega・Vega-Lite・vega-embed は、ビルド済みの JavaScript と�
 | internmap | 2.0.3 | ISC |
 | json-stringify-pretty-compact | 4.0.0 | MIT |
 | katex | 0.16.47 | MIT |
+| katex | 0.18.10 | MIT |
 | khroma | 2.1.0 | （package.json に表記なし） |
-| layout-base | 2.0.1 | MIT |
 | layout-base | 1.0.2 | MIT |
+| layout-base | 2.0.1 | MIT |
 | lodash-es | 4.18.1 | MIT |
 | marked | 16.4.2 | MIT |
 | mermaid | 11.17.2 | MIT |
+| mermaid | 12.4.1 | MIT |
+| package-manager-detector | 1.10.0 | MIT |
 | package-manager-detector | 1.9.0 | MIT |
 | path-data-parser | 0.1.0 | MIT |
 | points-on-curve | 0.2.0 | MIT |
@@ -169,15 +186,16 @@ Mermaid・Vega・Vega-Lite・vega-embed は、ビルド済みの JavaScript と�
 | semver | 7.8.6 | ISC |
 | strictdom | 1.0.1 | MIT |
 | string-width | 7.2.0 | MIT |
-| string-width | 8.3.0 | MIT |
 | string-width | 7.2.0 | MIT |
+| string-width | 8.3.0 | MIT |
 | strip-ansi | 7.2.0 | MIT |
 | stylis | 4.4.0 | MIT |
 | tinyexec | 1.3.1 | MIT |
+| tinyexec | 1.4.0 | MIT |
 | topojson-client | 3.1.0 | ISC |
 | ts-dedent | 2.3.0 | MIT |
-| tslib | 2.9.1 | 0BSD |
 | tslib | 2.8.1 | 0BSD |
+| tslib | 2.9.1 | 0BSD |
 | uuid | 14.0.3 | MIT |
 | vega | 6.4.0 | BSD-3-Clause |
 | vega-canvas | 2.0.0 | BSD-3-Clause |
@@ -243,6 +261,17 @@ Mermaid・Vega・Vega-Lite・vega-embed は、ビルド済みの JavaScript と�
 ### DOMPurify（Mermaid が内部に含む）
 
 DOMPurify のライセンスは「Mozilla Public License 2.0 または Apache License 2.0」の選択です。このアプリは、**Apache License 2.0** のほうを選んで使っています。
+
+### elkjs（Mermaid 12 が内部に含む）
+
+ユースケース図などの配置に使う **elkjs 0.12.2**（Eclipse Layout Kernel の JavaScript 版）が、`vendor/mermaid12.min.js` に含まれています。elkjs のライセンスは「**Eclipse Public License 2.0（EPL-2.0）または GNU GPL 3.0 以降**」の選択です。このアプリは、**EPL-2.0** のほうを選んで使っています（ライセンス文は、節 5 に載せています）。
+
+EPL-2.0 は、変更を加えたときに、その変更部分のソースの公開を求める「弱いコピーレフト」のライセンスです。このアプリは、elkjs に**変更を加えていません**（Mermaid の配布物に含まれる形のまま、同梱しています）。elkjs のソースコードは、次の場所で入手できます。
+
+- elkjs: https://github.com/kieler/elkjs
+- Eclipse Layout Kernel: https://github.com/eclipse-elk/elk
+
+このアプリ自身のライセンス（MIT）には、影響しません。
 
 ### KaTeX
 
@@ -426,7 +455,7 @@ the Apache License, Version 2.0, and are located in the following directory:
 
 ### 1. MIT License
 
-適用するもの: @types/d3 7.4.3（npm）, @types/d3-array 3.2.2（npm）, @types/d3-axis 3.0.6（npm）, @types/d3-brush 3.0.6（npm）, @types/d3-chord 3.0.6（npm）, @types/d3-color 3.1.3（npm）, @types/d3-contour 3.0.6（npm）, @types/d3-delaunay 6.0.4（npm）, @types/d3-dispatch 3.0.7（npm）, @types/d3-drag 3.0.7（npm）, @types/d3-dsv 3.0.7（npm）, @types/d3-ease 3.0.2（npm）, @types/d3-fetch 3.0.7（npm）, @types/d3-force 3.0.10（npm）, @types/d3-format 3.0.4（npm）, @types/d3-geo 3.1.1（npm）, @types/d3-hierarchy 3.1.7（npm）, @types/d3-interpolate 3.0.4（npm）, @types/d3-path 3.1.1（npm）, @types/d3-polygon 3.0.2（npm）, @types/d3-quadtree 3.0.6（npm）, @types/d3-random 3.0.4（npm）, @types/d3-scale 4.0.9（npm）, @types/d3-scale-chromatic 3.1.0（npm）, @types/d3-selection 3.0.12（npm）, @types/d3-shape 3.2.0（npm）, @types/d3-time 3.0.4（npm）, @types/d3-time-format 4.0.3（npm）, @types/d3-timer 3.0.2（npm）, @types/d3-transition 3.0.9（npm）, @types/d3-zoom 3.0.9（npm）, @types/estree 1.0.10（npm）, @types/geojson 7946.0.16（npm）, @types/trusted-types 2.0.7（npm）
+適用するもの: @types/d3 7.4.3（npm）, @types/d3-array 3.2.2（npm）, @types/d3-axis 3.0.6（npm）, @types/d3-brush 3.0.6（npm）, @types/d3-chord 3.0.6（npm）, @types/d3-color 3.1.3（npm）, @types/d3-contour 3.0.6（npm）, @types/d3-delaunay 6.0.4（npm）, @types/d3-dispatch 3.0.7（npm）, @types/d3-drag 3.0.7（npm）, @types/d3-dsv 3.0.7（npm）, @types/d3-ease 3.0.2（npm）, @types/d3-fetch 3.0.7（npm）, @types/d3-force 3.0.10（npm）, @types/d3-format 3.0.4（npm）, @types/d3-geo 3.1.1（npm）, @types/d3-hierarchy 3.1.7（npm）, @types/d3-interpolate 3.0.4（npm）, @types/d3-path 3.1.1（npm）, @types/d3-polygon 3.0.2（npm）, @types/d3-quadtree 3.0.6（npm）, @types/d3-random 3.0.4（npm）, @types/d3-scale 4.0.9（npm）, @types/d3-scale-chromatic 3.1.0（npm）, @types/d3-selection 3.0.12（npm）, @types/d3-shape 3.2.0（npm）, @types/d3-time 3.0.4（npm）, @types/d3-time-format 4.0.3（npm）, @types/d3-timer 3.0.2（npm）, @types/d3-transition 3.0.9（npm）, @types/d3-zoom 3.0.9（npm）, @types/estree 1.0.10（npm）, @types/geojson 7946.0.16（npm）, @types/trusted-types 2.0.7（npm）, @types/d3-selection 3.0.13（npm）
 
 <details><summary>ライセンス文を開く</summary>
 
@@ -540,7 +569,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 ### 5. (The MIT License)
 
-適用するもの: commander 7.2.0（npm）, commander 8.3.0（npm）, commander 2.20.3（npm）
+適用するもの: commander 7.2.0（npm）, commander 8.3.0（npm）, commander 2.20.3（npm）, commander 15.1.0（npm）
 
 <details><summary>ライセンス文を開く</summary>
 
@@ -573,7 +602,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ### 6. Apache License
 
-適用するもの: @chevrotain/types 11.1.2（npm）, dompurify 3.4.17（npm）
+適用するもの: @chevrotain/types 11.1.2（npm）, dompurify 3.4.17（npm）, @chevrotain/cst-dts-gen 13.2.0（npm）, @chevrotain/gast 13.2.0（npm）, @chevrotain/regexp-to-ast 13.2.0（npm）, @chevrotain/types 13.2.0（npm）, @chevrotain/utils 13.2.0（npm）, chevrotain 13.2.0（npm）, dompurify 3.5.0（npm）
 
 <details><summary>ライセンス文を開く</summary>
 
@@ -886,7 +915,7 @@ THIS SOFTWARE.
 
 ### 11. The MIT License (MIT)
 
-適用するもの: katex 0.16.47（npm）, KaTeX 0.19.1（フォント KaTeX_* を含む）
+適用するもの: katex 0.16.47（npm）, KaTeX 0.19.1（フォント KaTeX_* を含む）, katex 0.18.10（npm）
 
 <details><summary>ライセンス文を開く</summary>
 
@@ -1165,7 +1194,7 @@ SOFTWARE.
 
 ### 20. The MIT License (MIT)
 
-適用するもの: @mermaid-js/parser 1.2.1（npm）
+適用するもの: @mermaid-js/parser 1.2.1（npm）, @mermaid-js/parser 2.0.1（npm）
 
 <details><summary>ライセンス文を開く</summary>
 
@@ -1356,7 +1385,7 @@ THE SOFTWARE.
 
 ### 26. Copyright (c) 2016-2026, The Cytoscape Consortium.
 
-適用するもの: cytoscape 3.34.4（npm）
+適用するもの: cytoscape 3.34.4（npm）, cytoscape 3.35.0（npm）
 
 <details><summary>ライセンス文を開く</summary>
 
@@ -2037,7 +2066,7 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ### 47. MIT License
 
-適用するもの: es-toolkit 1.53.1（npm）
+適用するもの: es-toolkit 1.53.1（npm）, es-toolkit 1.53.2（npm）
 
 <details><summary>ライセンス文を開く</summary>
 
@@ -2681,7 +2710,7 @@ IN THE SOFTWARE.
 
 ### 61. The MIT License (MIT)
 
-適用するもの: mermaid 11.17.2（npm）
+適用するもの: mermaid 11.17.2（npm）, mermaid 12.4.1（npm）
 
 <details><summary>ライセンス文を開く</summary>
 
@@ -2751,7 +2780,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ### 63. MIT License
 
-適用するもの: package-manager-detector 1.9.0（npm）
+適用するもの: package-manager-detector 1.9.0（npm）, package-manager-detector 1.10.0（npm）
 
 <details><summary>ライセンス文を開く</summary>
 
@@ -3837,7 +3866,7 @@ SOFTWARE.
 
 ### 77. MIT License
 
-適用するもの: tinyexec 1.3.1（npm）
+適用するもの: tinyexec 1.3.1（npm）, tinyexec 1.4.0（npm）
 
 <details><summary>ライセンス文を開く</summary>
 
@@ -4462,6 +4491,280 @@ LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES
 OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS,
 WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION,
 ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+~~~~
+
+</details>
+
+### 89. Eclipse Public License - v 2.0
+
+適用するもの: elkjs 0.12.2（npm）
+
+<details><summary>ライセンス文を開く</summary>
+
+~~~~
+# Eclipse Public License - v 2.0
+
+THE ACCOMPANYING PROGRAM IS PROVIDED UNDER THE TERMS OF THIS ECLIPSE
+PUBLIC LICENSE (“AGREEMENT”). ANY USE, REPRODUCTION OR DISTRIBUTION OF
+THE PROGRAM CONSTITUTES RECIPIENT'S ACCEPTANCE OF THIS AGREEMENT.
+
+## 1. DEFINITIONS
+
+“Contribution” means:
+
+-   a\) in the case of the initial Contributor, the initial content
+    Distributed under this Agreement, and
+-   b\) in the case of each subsequent Contributor:
+    -   i\) changes to the Program, and
+    -   ii\) additions to the Program;
+
+    where such changes and/or additions to the Program originate from
+    and are Distributed by that particular Contributor. A Contribution
+    “originates” from a Contributor if it was added to the Program by
+    such Contributor itself or anyone acting on such Contributor's
+    behalf. Contributions do not include changes or additions to the
+    Program that are not Modified Works.
+
+“Contributor” means any person or entity that Distributes the Program.
+
+“Licensed Patents” mean patent claims licensable by a Contributor which
+are necessarily infringed by the use or sale of its Contribution alone
+or when combined with the Program.
+
+“Program” means the Contributions Distributed in accordance with this
+Agreement.
+
+“Recipient” means anyone who receives the Program under this Agreement
+or any Secondary License (as applicable), including Contributors.
+
+“Derivative Works” shall mean any work, whether in Source Code or other
+form, that is based on (or derived from) the Program and for which the
+editorial revisions, annotations, elaborations, or other modifications
+represent, as a whole, an original work of authorship.
+
+“Modified Works” shall mean any work in Source Code or other form that
+results from an addition to, deletion from, or modification of the
+contents of the Program, including, for purposes of clarity any new file
+in Source Code form that contains any contents of the Program. Modified
+Works shall not include works that contain only declarations,
+interfaces, types, classes, structures, or files of the Program solely
+in each case in order to link to, bind by name, or subclass the Program
+or Modified Works thereof.
+
+“Distribute” means the acts of a) distributing or b) making available in
+any manner that enables the transfer of a copy.
+
+“Source Code” means the form of a Program preferred for making
+modifications, including but not limited to software source code,
+documentation source, and configuration files.
+
+“Secondary License” means either the GNU General Public License, Version
+2.0, or any later versions of that license, including any exceptions or
+additional permissions as identified by the initial Contributor.
+
+## 2. GRANT OF RIGHTS
+
+-   a\) Subject to the terms of this Agreement, each Contributor hereby
+    grants Recipient a non-exclusive, worldwide, royalty-free copyright
+    license to reproduce, prepare Derivative Works of, publicly display,
+    publicly perform, Distribute and sublicense the Contribution of such
+    Contributor, if any, and such Derivative Works.
+-   b\) Subject to the terms of this Agreement, each Contributor hereby
+    grants Recipient a non-exclusive, worldwide, royalty-free patent license
+    under Licensed Patents to make, use, sell, offer to sell, import and
+    otherwise transfer the Contribution of such Contributor, if any, in
+    Source Code or other form. This patent license shall apply to the
+    combination of the Contribution and the Program if, at the time the
+    Contribution is added by the Contributor, such addition of the
+    Contribution causes such combination to be covered by the
+    Licensed Patents. The patent license shall not apply to any other
+    combinations which include the Contribution. No hardware per se is
+    licensed hereunder.
+-   c\) Recipient understands that although each Contributor grants the
+    licenses to its Contributions set forth herein, no assurances are
+    provided by any Contributor that the Program does not infringe the
+    patent or other intellectual property rights of any other entity. Each
+    Contributor disclaims any liability to Recipient for claims brought by
+    any other entity based on infringement of intellectual property rights
+    or otherwise. As a condition to exercising the rights and licenses
+    granted hereunder, each Recipient hereby assumes sole responsibility to
+    secure any other intellectual property rights needed, if any. For
+    example, if a third party patent license is required to allow Recipient
+    to Distribute the Program, it is Recipient's responsibility to acquire
+    that license before distributing the Program.
+-   d\) Each Contributor represents that to its knowledge it has sufficient
+    copyright rights in its Contribution, if any, to grant the copyright
+    license set forth in this Agreement.
+-   e\) Notwithstanding the terms of any Secondary License, no Contributor
+    makes additional grants to any Recipient (other than those set forth in
+    this Agreement) as a result of such Recipient's receipt of the Program
+    under the terms of a Secondary License (if permitted under the terms of
+    Section 3).
+
+## 3. REQUIREMENTS
+
+3.1 If a Contributor Distributes the Program in any form, then:
+
+-   a\) the Program must also be made available as Source Code, in accordance
+    with section 3.2, and the Contributor must accompany the Program with a
+    statement that the Source Code for the Program is available under this
+    Agreement, and informs Recipients how to obtain it in a reasonable
+    manner on or through a medium customarily used for software exchange;
+    and
+-   b\) the Contributor may Distribute the Program under a license different
+    than this Agreement, provided that such license:
+    -   i\) effectively disclaims on behalf of all other Contributors all
+        warranties and conditions, express and implied, including warranties or
+        conditions of title and non-infringement, and implied warranties or
+        conditions of merchantability and fitness for a particular purpose;
+    -   ii\) effectively excludes on behalf of all other Contributors all
+        liability for damages, including direct, indirect, special, incidental
+        and consequential damages, such as lost profits;
+    -   iii\) does not attempt to limit or alter the recipients' rights in the
+        Source Code under section 3.2; and
+    -   iv\) requires any subsequent distribution of the Program by any party to
+        be under a license that satisfies the requirements of this section 3.
+
+3.2 When the Program is Distributed as Source Code:
+
+-   a\) it must be made available under this Agreement, or if the Program (i)
+    is combined with other material in a separate file or files made
+    available under a Secondary License, and (ii) the initial Contributor
+    attached to the Source Code the notice described in Exhibit A of this
+    Agreement, then the Program may be made available under the terms of
+    such Secondary Licenses, and
+-   b\) a copy of this Agreement must be included with each copy of
+    the Program.
+
+3.3 Contributors may not remove or alter any copyright, patent,
+trademark, attribution notices, disclaimers of warranty, or limitations
+of liability (‘notices’) contained within the Program from any copy of
+the Program which they Distribute, provided that Contributors may add
+their own appropriate notices.
+
+## 4. COMMERCIAL DISTRIBUTION
+
+Commercial distributors of software may accept certain responsibilities
+with respect to end users, business partners and the like. While this
+license is intended to facilitate the commercial use of the Program, the
+Contributor who includes the Program in a commercial product offering
+should do so in a manner which does not create potential liability for
+other Contributors. Therefore, if a Contributor includes the Program in
+a commercial product offering, such Contributor (“Commercial
+Contributor”) hereby agrees to defend and indemnify every other
+Contributor (“Indemnified Contributor”) against any losses, damages and
+costs (collectively “Losses”) arising from claims, lawsuits and other
+legal actions brought by a third party against the Indemnified
+Contributor to the extent caused by the acts or omissions of such
+Commercial Contributor in connection with its distribution of the
+Program in a commercial product offering. The obligations in this
+section do not apply to any claims or Losses relating to any actual or
+alleged intellectual property infringement. In order to qualify, an
+Indemnified Contributor must: a) promptly notify the Commercial
+Contributor in writing of such claim, and b) allow the Commercial
+Contributor to control, and cooperate with the Commercial Contributor
+in, the defense and any related settlement negotiations. The Indemnified
+Contributor may participate in any such claim at its own expense.
+
+For example, a Contributor might include the Program in a commercial
+product offering, Product X. That Contributor is then a Commercial
+Contributor. If that Commercial Contributor then makes performance
+claims, or offers warranties related to Product X, those performance
+claims and warranties are such Commercial Contributor's responsibility
+alone. Under this section, the Commercial Contributor would have to
+defend claims against the other Contributors related to those
+performance claims and warranties, and if a court requires any other
+Contributor to pay any damages as a result, the Commercial Contributor
+must pay those damages.
+
+## 5. NO WARRANTY {#warranty}
+
+EXCEPT AS EXPRESSLY SET FORTH IN THIS AGREEMENT, AND TO THE EXTENT
+PERMITTED BY APPLICABLE LAW, THE PROGRAM IS PROVIDED ON AN “AS IS”
+BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR
+IMPLIED INCLUDING, WITHOUT LIMITATION, ANY WARRANTIES OR CONDITIONS OF
+TITLE, NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR
+PURPOSE. Each Recipient is solely responsible for determining the
+appropriateness of using and distributing the Program and assumes all
+risks associated with its exercise of rights under this Agreement,
+including but not limited to the risks and costs of program errors,
+compliance with applicable laws, damage to or loss of data, programs or
+equipment, and unavailability or interruption of operations.
+
+## 6. DISCLAIMER OF LIABILITY {#disclaimer}
+
+EXCEPT AS EXPRESSLY SET FORTH IN THIS AGREEMENT, AND TO THE EXTENT
+PERMITTED BY APPLICABLE LAW, NEITHER RECIPIENT NOR ANY CONTRIBUTORS
+SHALL HAVE ANY LIABILITY FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING WITHOUT LIMITATION LOST
+PROFITS), HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ARISING IN ANY WAY OUT OF THE USE OR DISTRIBUTION OF THE PROGRAM OR THE
+EXERCISE OF ANY RIGHTS GRANTED HEREUNDER, EVEN IF ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGES.
+
+## 7. GENERAL
+
+If any provision of this Agreement is invalid or unenforceable under
+applicable law, it shall not affect the validity or enforceability of
+the remainder of the terms of this Agreement, and without further action
+by the parties hereto, such provision shall be reformed to the minimum
+extent necessary to make such provision valid and enforceable.
+
+If Recipient institutes patent litigation against any entity (including
+a cross-claim or counterclaim in a lawsuit) alleging that the Program
+itself (excluding combinations of the Program with other software or
+hardware) infringes such Recipient's patent(s), then such Recipient's
+rights granted under Section 2(b) shall terminate as of the date such
+litigation is filed.
+
+All Recipient's rights under this Agreement shall terminate if it fails
+to comply with any of the material terms or conditions of this Agreement
+and does not cure such failure in a reasonable period of time after
+becoming aware of such noncompliance. If all Recipient's rights under
+this Agreement terminate, Recipient agrees to cease use and distribution
+of the Program as soon as reasonably practicable. However, Recipient's
+obligations under this Agreement and any licenses granted by Recipient
+relating to the Program shall continue and survive.
+
+Everyone is permitted to copy and distribute copies of this Agreement,
+but in order to avoid inconsistency the Agreement is copyrighted and may
+only be modified in the following manner. The Agreement Steward reserves
+the right to publish new versions (including revisions) of this
+Agreement from time to time. No one other than the Agreement Steward has
+the right to modify this Agreement. The Eclipse Foundation is the
+initial Agreement Steward. The Eclipse Foundation may assign the
+responsibility to serve as the Agreement Steward to a suitable separate
+entity. Each new version of the Agreement will be given a distinguishing
+version number. The Program (including Contributions) may always be
+Distributed subject to the version of the Agreement under which it was
+received. In addition, after a new version of the Agreement is
+published, Contributor may elect to Distribute the Program (including
+its Contributions) under the new version.
+
+Except as expressly stated in Sections 2(a) and 2(b) above, Recipient
+receives no rights or licenses to the intellectual property of any
+Contributor under this Agreement, whether expressly, by implication,
+estoppel or otherwise. All rights in the Program not expressly granted
+under this Agreement are reserved. Nothing in this Agreement is intended
+to be enforceable by any entity that is not a Contributor or Recipient.
+No third-party beneficiary rights are created under this Agreement.
+
+## Exhibit A – Form of Secondary Licenses Notice {#exhibit-a}
+
+“This Source Code may also be made available under the following
+Secondary Licenses when the conditions for such availability set forth
+in the Eclipse Public License, v. 2.0 are satisfied: GNU General Public License v3.0 or later”
+
+> Simply including a copy of this Agreement, including this Exhibit A is
+> not sufficient to license the Source Code under Secondary Licenses.
+>
+> If it is not possible or desirable to put the notice in a particular
+> file, then You may include the notice in a location (such as a LICENSE
+> file in a relevant directory) where a recipient would be likely to
+> look for such a notice.
+>
+> You may add additional accurate notices of copyright ownership.
 ~~~~
 
 </details>

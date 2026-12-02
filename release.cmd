@@ -10,7 +10,7 @@ echo.
 if /i "%~1"=="nobuild" goto :zip
 
 echo [1/4] Checking vendor files...
-for %%F in (mermaid vega vega-lite vega-embed) do call :need "vendor\%%F.min.js"
+for %%F in (mermaid mermaid12 vega vega-lite vega-embed) do call :need "vendor\%%F.min.js"
 if defined MISSING goto :fail
 
 echo [2/4] Removing the old exe...

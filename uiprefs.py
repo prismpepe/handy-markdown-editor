@@ -174,6 +174,9 @@ def clean_deck(value):
     return out
 
 
+MERMAID_MODES = ("auto", "11", "12")
+
+
 def clean_prefs(patch):
     """画面から受け取った設定のうち、正しいものだけを返す（書き込んでよい項目に限る）。"""
     out = {}
@@ -187,6 +190,8 @@ def clean_prefs(patch):
             out["zoom"] = zoom
     if "side_hidden" in patch:
         out["side_hidden"] = bool(patch["side_hidden"])
+    if patch.get("mermaid") in MERMAID_MODES:           # 図（Mermaid）の版: 自動 / 11 のみ / 12 のみ
+        out["mermaid"] = patch["mermaid"]
     if "toc" in patch:
         toc = clean_toc(patch["toc"])
         if toc:

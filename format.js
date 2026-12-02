@@ -144,6 +144,7 @@ const MdFormat = (() => {
     xychart: ['XYチャート', 'xychart-beta\n  title "月別の売上"\n  x-axis ["1月", "2月", "3月", "4月", "5月"]\n  y-axis "売上（万円）" 0 --> 100\n  bar [30, 45, 60, 55, 80]\n  line [30, 45, 60, 55, 80]'],
     radar: ['レーダーチャート', 'radar-beta\n  title 能力の比較\n  axis a["国語"], b["数学"], c["英語"], d["理科"], e["社会"]\n  curve s1["Aさん"]{80, 65, 70, 90, 55}\n  curve s2["Bさん"]{60, 85, 75, 70, 80}\n  max 100\n  min 0'],
     quadrant: ['象限図', 'quadrantChart\n  title 優先度マトリクス\n  x-axis 低コスト --> 高コスト\n  y-axis 低効果 --> 高効果\n  quadrant-1 すぐやる\n  quadrant-2 計画する\n  quadrant-3 後回し\n  quadrant-4 見直す\n  施策A: [0.3, 0.8]\n  施策B: [0.7, 0.6]\n  施策C: [0.2, 0.2]'],
+    usecase: ['ユースケース図', 'usecase-beta\n  actor User("利用者")\n  actor Admin("管理者")\n  systemBoundary System("システム")\n    Login("ログイン")\n    Browse("一覧を見る")\n    Manage("データを管理")\n  end\n  User --> Login\n  User --> Browse\n  Admin --> Manage\n  Manage ..> : include Login'],
     mindmap: ['マインドマップ', 'mindmap\n  root((テーマ))\n    項目A\n      詳細1\n      詳細2\n    項目B\n      詳細3'],
     state: ['状態遷移図', 'stateDiagram-v2\n  [*] --> 待機\n  待機 --> 処理中: 開始\n  処理中 --> 完了: 成功\n  処理中 --> 待機: 失敗\n  完了 --> [*]'],
     er: ['ER図', 'erDiagram\n  CUSTOMER ||--o{ ORDER : places\n  ORDER ||--|{ ITEM : contains\n  CUSTOMER {\n    string name\n    string email\n  }'],
