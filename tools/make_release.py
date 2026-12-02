@@ -17,6 +17,7 @@ FILES = [
     ("dist/MarkdownEditor.exe", "MarkdownEditor.exe"),
     ("docs/取扱説明書.md", "取扱説明書.md"),
     ("docs/簡易仕様書.md", "簡易仕様書.md"),
+    ("docs/参考_Mermaid11と12の見た目の違い.md", "参考_Mermaid11と12の見た目の違い.md"),
     ("登録.cmd", "登録.cmd"),
     ("登録解除.cmd", "登録解除.cmd"),
     ("LICENSE", "LICENSE"),

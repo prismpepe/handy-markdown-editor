@@ -79,7 +79,7 @@ python -m venv .venv
 | `printing.py` / `shellreg.py` / `filedrop.py` / `uiprefs.py` / `clipboard.py` / `dialogs.py` | 印刷・PDF、エクスプローラーへの登録、ドロップ、設定の保存、クリップボード、ファイルダイアログ |
 | `vendor/` | 同梱の外部ライブラリ（CodeMirror 5、Mermaid、Vega / Vega-Lite / vega-embed、iconify の `logos` アイコン集） |
 
-設計や仕様は [簡易仕様書](docs/簡易仕様書.md) にあります。
+設計や仕様は [簡易仕様書](docs/簡易仕様書.md) にあります。Mermaid 11 と 12 の見た目の違いは、[参考資料](docs/参考_Mermaid11と12の見た目の違い.md) にまとめています。
 
 ## 補足
 
