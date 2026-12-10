@@ -1061,6 +1061,9 @@ async function renderVega(seq) {
     pre.replaceWith(d);
     try {
       const spec = JSON.parse(text);
+      // 縦横比のヒント（Handy Chart が円形の図などに付ける）: 幅いっぱいの図の高さを、枠の幅から決める
+      const ar = spec.usermeta && spec.usermeta.aspectRatio;
+      if (ar > 0 && spec.width === 'container' && d.clientWidth > 0) spec.height = Math.max(100, Math.round(d.clientWidth / ar));
       await embed(d, spec, { renderer: 'svg', actions: false, loader, config: vegaConfig() });
       if (seq !== renderSeq) return;
       vegaCache.set(vegaKey(text), d.innerHTML); d.style.minHeight = '';
