@@ -66,6 +66,18 @@ def drive():
     for name, (w_, h_, cw) in zip(('バイオリン図', 'リッジライン', '散布図行列'), info):
         check("%s: 幅は枠いっぱいで、はみ出さない" % name, abs(w_ - cw) < 8, True)
     check("散布図行列: 1 枚が正方形のまま（全体の縦横比がほぼ 1）", abs(info[2][0] / info[2][1] - 1) < 0.35, True)
+    before = [i[0] for i in info]
+    w.resize(1700, 900)
+    time.sleep(2.5)
+    info2 = json.loads(js("JSON.stringify(Array.from(document.querySelectorAll('%s .diagram')).map(d => { const s = d.querySelector('svg'); const r = s.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height), d.clientWidth]; }))" % BODY))
+    print("INFO", before, info2, flush=True)
+    for name, b_, (w_, h_, cw) in zip(('バイオリン図', 'リッジライン', '散布図行列'), before, info2):
+        check("%s: ウィンドウを広げると、図も広がって、枠いっぱいになる" % name, [w_ > b_ + 100, abs(w_ - cw) < 8], [True, True])
+    w.resize(900, 700)
+    time.sleep(2.5)
+    info3 = json.loads(js("JSON.stringify(Array.from(document.querySelectorAll('%s .diagram')).map(d => { const s = d.querySelector('svg'); const r = s.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height), d.clientWidth]; }))" % BODY))
+    for name, (w_, h_, cw) in zip(('バイオリン図', 'リッジライン', '散布図行列'), info3):
+        check("%s: ウィンドウを狭めると、図も縮んで、はみ出さない" % name, abs(w_ - cw) < 8, True)
     print("RESULT", sum(results), "/", len(results), flush=True)
     api._dirty = False
     api._closing = True

@@ -1043,6 +1043,29 @@ function withPanelWidth(spec, w) {
   else s.width = w;
   return s;
 }
+// 幅のヒント（縦横比 aspectRatio・1 枚の幅 fluidPanels）を使って描く。ヒントが無い図は、そのまま描く
+const hasFluidHint = spec => !!(spec && spec.usermeta && (spec.usermeta.fluidPanels || (spec.usermeta.aspectRatio > 0 && spec.width === 'container')));
+let vegaEnv = null, reflowTimer = 0, reflowWidth = 0;
+async function drawVega(embed, el, spec, opts) {
+  const sp = Object.assign({}, spec), ar = sp.usermeta && sp.usermeta.aspectRatio;
+  if (ar > 0 && sp.width === 'container' && el.clientWidth > 0) sp.height = Math.max(100, Math.round(el.clientWidth / ar));   // 縦横比のヒント: 高さを、枠の幅から決める
+  const r = await embedFluid(embed, el, sp, opts);
+  if (el._res) { try { el._res.finalize(); } catch (e) { } }
+  el._res = r; return r;
+}
+// ウィンドウや枠の幅が変わったら、幅のヒントのある図だけ、描き直す（ヒントの無い図は、Vega が自分で追従する）
+function reflowVega() {
+  clearTimeout(reflowTimer);
+  reflowTimer = setTimeout(async () => {
+    if (!vegaEnv) return;
+    for (const d of document.querySelectorAll('#preview .diagram.vega[data-fluid]')) {
+      if (!d._spec || !d.isConnected) continue;
+      try { await drawVega(vegaEnv.embed, d, d._spec, vegaEnv.opts); } catch (e) { }
+    }
+  }, 200);
+}
+new ResizeObserver(es => { const w = Math.round(es[0].contentRect.width); if (w && Math.abs(w - reflowWidth) >= 2) { reflowWidth = w; reflowVega(); } }).observe(document.querySelector('#preview'));
+
 async function embedFluid(embed, el, spec, opts) {
   const fp = spec.usermeta && spec.usermeta.fluidPanels, cw = el.clientWidth;
   if (!fp || !(cw > 0)) return await embed(el, spec, opts);
@@ -1081,12 +1104,13 @@ async function renderVega(seq) {
     pre.replaceWith(d);
     try {
       const spec = JSON.parse(text);
-      // 縦横比のヒント（Handy Chart が円形の図などに付ける）: 幅いっぱいの図の高さを、枠の幅から決める
-      const ar = spec.usermeta && spec.usermeta.aspectRatio;
-      if (ar > 0 && spec.width === 'container' && d.clientWidth > 0) spec.height = Math.max(100, Math.round(d.clientWidth / ar));
-      await embedFluid(embed, d, spec, { renderer: 'svg', actions: false, loader, config: vegaConfig() });
+      const vopts = { renderer: 'svg', actions: false, loader, config: vegaConfig() };
+      vegaEnv = { embed, opts: vopts };
+      if (hasFluidHint(spec)) { d._spec = spec; d.dataset.fluid = '1'; d.style.display = 'block'; }
+      await drawVega(embed, d, spec, vopts);
       if (seq !== renderSeq) return;
-      vegaCache.set(vegaKey(text), d.innerHTML); d.style.minHeight = '';
+      if (!hasFluidHint(spec)) vegaCache.set(vegaKey(text), d.innerHTML);      // 幅のヒントのある図は、幅が変わると描き直すので、描いた結果を覚えない
+      d.style.minHeight = '';
     } catch (e) {
       const box = document.createElement('div'); box.className = 'diagram-error'; box.dataset.line = pre.dataset.line;
       const p = document.createElement('p');
