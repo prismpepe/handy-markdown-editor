@@ -1035,6 +1035,26 @@ function applyCachedVega() {
   });
 }
 
+// 小分割・格子の図の幅のヒント（usermeta.fluidPanels = {cols, min}。Handy Chart が付ける）: 1 枚の幅を、枠の幅から決める。
+// 描いた図の幅を測り、枠にちょうど収まるよう、1 回だけ直す（軸・見出し・すき間の幅を、前もって知らなくてよい）
+function withPanelWidth(spec, w) {
+  const s = Object.assign({}, spec);
+  if (Array.isArray(spec.concat)) s.concat = spec.concat.map(u => Object.assign({}, u, { width: w, height: w }));
+  else s.width = w;
+  return s;
+}
+async function embedFluid(embed, el, spec, opts) {
+  const fp = spec.usermeta && spec.usermeta.fluidPanels, cw = el.clientWidth;
+  if (!fp || !(cw > 0)) return await embed(el, spec, opts);
+  const cols = Math.max(1, fp.cols | 0), min = fp.min || 80;
+  const w0 = Math.max(min, Math.floor(cw / cols) - 50);
+  let r = await embed(el, withPanelWidth(spec, w0), opts);
+  const sw = el.querySelector('svg').getBoundingClientRect().width;
+  const w1 = Math.max(min, Math.floor(w0 + (cw - sw) / cols));
+  if (Math.abs(w1 - w0) >= 2) { r.finalize(); r = await embed(el, withPanelWidth(spec, w1), opts); }
+  return r;
+}
+
 async function renderVega(seq) {
   const blocks = vegaBlocks();
   if (!blocks.length) return;
@@ -1064,7 +1084,7 @@ async function renderVega(seq) {
       // 縦横比のヒント（Handy Chart が円形の図などに付ける）: 幅いっぱいの図の高さを、枠の幅から決める
       const ar = spec.usermeta && spec.usermeta.aspectRatio;
       if (ar > 0 && spec.width === 'container' && d.clientWidth > 0) spec.height = Math.max(100, Math.round(d.clientWidth / ar));
-      await embed(d, spec, { renderer: 'svg', actions: false, loader, config: vegaConfig() });
+      await embedFluid(embed, d, spec, { renderer: 'svg', actions: false, loader, config: vegaConfig() });
       if (seq !== renderSeq) return;
       vegaCache.set(vegaKey(text), d.innerHTML); d.style.minHeight = '';
     } catch (e) {
