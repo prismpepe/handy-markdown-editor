@@ -241,7 +241,7 @@ def clean_mark(m):
 
 def clean_note(m):
     """メモ書き（吹き出し）の操作を検査して、安全な形にして返す。正しくなければ None。
-    o: n（作る: s スライド・id・x y w h 位置と大きさ・c ペンの色の番号・t 本文）、m（変える: id と、変えた項目だけ）、d（消す: id）。
+    o: n（作る: s スライド・id・x y w h 位置と大きさ・c ペンの色の番号・d 吹き出し口の辺・t 本文）、m（変える: id と、変えた項目だけ）、d（消す: id）。
     位置と大きさは、スライド上の 0〜1 の比率。本文は NOTE_MAX_CHARS 字まで（超えた分は切る）。"""
     if not isinstance(m, dict):
         return None
@@ -257,6 +257,10 @@ def clean_note(m):
             if not _num(m[key], lo, hi):
                 return None
             out[key] = float(m[key])
+    if "d" in m:                                                       # 吹き出し口を出す辺（t 上・b 下・l 左・r 右）
+        if m["d"] not in ("t", "b", "l", "r"):
+            return None
+        out["d"] = m["d"]
     if "c" in m:
         if not (isinstance(m["c"], int) and not isinstance(m["c"], bool) and 0 <= m["c"] <= 9):
             return None
@@ -270,6 +274,7 @@ def clean_note(m):
             return None
         out["s"] = int(m["s"])
         out.setdefault("t", "")
+        out.setdefault("d", "b")
     return out
 
 

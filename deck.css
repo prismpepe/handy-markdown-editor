@@ -124,10 +124,19 @@ body.presenter #screen { display: none !important; }              /* 暗転は�
 .memo.editing .mtext { display: none; }
 .memo.editing .medit { display: block; }
 .memo.editing { cursor: auto; }
-.memo .mtail { position: absolute; left: 26px; top: 100%; margin-top: -3px; width: 30px; height: 24px; overflow: visible; pointer-events: none; }
+.memo .mtail { position: absolute; overflow: visible; pointer-events: none; }
+.memo.d-b .mtail { left: 26px; top: 100%; margin-top: -3px; width: 30px; height: 24px; }
+.memo.d-t .mtail { left: 26px; bottom: 100%; margin-bottom: -3px; width: 30px; height: 24px; }
+.memo.d-r .mtail { top: 26px; left: 100%; margin-left: -3px; width: 24px; height: 30px; }
+.memo.d-l .mtail { top: 26px; right: 100%; margin-right: -3px; width: 24px; height: 30px; }
 .memo .mtail path.f { fill: var(--mf, #fffdf2); stroke: none; }
 .memo .mtail polyline { fill: none; stroke: var(--mc, #e5302a); stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
 .memo .mgrip, .memo .mdel { display: none; position: absolute; width: 30px; height: 30px; box-sizing: border-box; }
 .memo.sel { outline: 3px dashed rgba(31, 111, 235, .85); outline-offset: 4px; }
 .memo.sel .mgrip { display: block; right: -3px; bottom: -3px; cursor: nwse-resize; border-right: 8px solid var(--mc, #e5302a); border-bottom: 8px solid var(--mc, #e5302a); border-bottom-right-radius: 14px; }
 .memo.sel .mdel { display: block; right: -14px; top: -14px; width: 28px; height: 28px; border-radius: 50%; background: #d1242f; color: #fff; font: 700 20px/28px sans-serif; text-align: center; cursor: pointer; }
+.memo .mdir { display: none; position: absolute; width: 26px; height: 26px; border-radius: 50%; background: #fff; color: #57606a; border: 2px solid #8c959f; font: 14px/22px sans-serif; text-align: center; cursor: pointer; box-sizing: border-box; }
+.memo .mdir.on { background: #1f6feb; border-color: #1f6feb; color: #fff; }
+.memo.sel .mdir { display: block; }
+.memo .mdir-t { left: 70%; top: -42px; } .memo .mdir-b { left: 70%; bottom: -46px; }
+.memo .mdir-l { top: 70%; left: -42px; } .memo .mdir-r { top: 70%; right: -42px; }

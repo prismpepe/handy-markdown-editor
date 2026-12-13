@@ -365,7 +365,12 @@
   // ---- メモ書き（吹き出し）。T で、マウスのある位置に作り、そのまま打ち込む。聴衆の画面に載せるだけで、元の Markdown 文書には何も書かない。
   // 吹き出しは、不透明（下のスライドを隠す）。ドラッグで動かし、右下の角で大きさを変える（中の文字は、幅に合わせて折り返す）。ダブルクリックで書き直す。
   // 位置と大きさは、スライド上の 0〜1 の比率で持ち、両方の画面で同じに描く。書き込みと同じく、スライドごとに、この発表の間だけ覚える（保存しない）
-  const NOTE_FILL = '#fffdf2', NOTE_TAIL = 0.035;                                     // 吹き出しの地の色。しっぽ（下に出る三角）の分の高さの比率
+  const NOTE_FILL = '#fffdf2', NOTE_TAIL = 0.035, NOTE_TAILX = 0.022;              // 吹き出しの地の色。吹き出し口（しっぽ）が枠の外へ出る分の、高さ・幅の比率
+  const NOTE_DIRS = [['t', '▲', '上'], ['l', '◀', '左'], ['r', '▶', '右'], ['b', '▼', '下']];      // 吹き出し口を出す辺（t 上・b 下・l 左・r 右）。何に対するメモかを示すために変えられる
+  const tailPad = (n, side) => n.d === side ? ((side === 't' || side === 'b') ? NOTE_TAIL : NOTE_TAILX) : 0;       // その辺に吹き出し口があるとき、枠の外へ出る分
+  const TAIL_SVG = {
+    b: ['0 0 30 24', 'M0 0 L30 0 L5 22 Z', '0,0 5,22 30,0'], t: ['0 0 30 24', 'M0 24 L30 24 L5 2 Z', '0,24 5,2 30,24'],
+    r: ['0 0 24 30', 'M0 0 L0 30 L22 5 Z', '0,0 22,5 0,30'], l: ['0 0 24 30', 'M24 0 L24 30 L2 5 Z', '24,0 2,5 24,30'] };
   let notes = {}, noteById = {}, noteSeq = 0, selNote = '', editNote = '', ndrag = null, noteTimer = null, notePatch = {};
   const clampN = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
@@ -381,11 +386,16 @@
   function makeNote(n) {
     const el = document.createElement('div'); el.className = 'memo'; el.dataset.id = n.id;
     el.innerHTML = '<div class="mtext"></div><textarea class="medit" spellcheck="false"></textarea>'
-      + '<svg class="mtail" viewBox="0 0 30 24"><path class="f" d="M0 0 L30 0 L5 22 Z"/><polyline points="0,0 5,22 30,0"/></svg>'
-      + '<div class="mgrip" title="ドラッグで大きさを変える"></div><div class="mdel" title="このメモを消す">×</div>';
+      + '<svg class="mtail"></svg>'
+      + '<div class="mgrip" title="ドラッグで大きさを変える"></div><div class="mdel" title="このメモを消す">×</div>'
+      + NOTE_DIRS.map(d => '<div class="mdir mdir-' + d[0] + '" data-dir="' + d[0] + '" title="吹き出し口を' + d[2] + 'に出す">' + d[1] + '</div>').join('');
     const ta = el.querySelector('.medit');
     el.addEventListener('mousedown', e => noteDown(e, n.id));
-    el.addEventListener('click', e => { e.stopPropagation(); if (e.target.classList.contains('mdel')) deleteNote(n.id); });
+    el.addEventListener('click', e => {
+      e.stopPropagation();
+      if (e.target.classList.contains('mdel')) deleteNote(n.id);
+      else if (e.target.dataset && e.target.dataset.dir) setNoteDir(n.id, e.target.dataset.dir);
+    });
     el.addEventListener('dblclick', e => { e.stopPropagation(); if (!e.target.classList.contains('mdel')) startEdit(n.id); });
     el.addEventListener('contextmenu', e => { e.preventDefault(); e.stopPropagation(); });           // メモの上の右クリックでは、スライドを戻さない
     el.addEventListener('wheel', e => { if (editNote === n.id) e.stopPropagation(); }, { passive: true });
@@ -407,6 +417,12 @@
     s.left = (n.x * W) + 'px'; s.top = (n.y * H) + 'px'; s.width = (n.w * W) + 'px'; s.height = (n.h * H) + 'px';
     s.setProperty('--mc', PEN_COLORS[n.c] ? PEN_COLORS[n.c][1] : PEN_COLORS[0][1]); s.setProperty('--mf', NOTE_FILL);
     el.classList.toggle('sel', selNote === n.id); el.classList.toggle('editing', editNote === n.id);
+    if (el.dataset.d !== n.d) {                                                                // 吹き出し口の辺が変わったときだけ、しっぽを描き直す
+      el.dataset.d = n.d; el.className = el.className.replace(/\bd-[tblr]\b/g, '').trim() + ' d-' + n.d;
+      const g = TAIL_SVG[n.d], tail = el.querySelector('.mtail');
+      tail.setAttribute('viewBox', g[0]); tail.innerHTML = '<path class="f" d="' + g[1] + '"/><polyline points="' + g[2] + '"/>';
+      el.querySelectorAll('.mdir').forEach(b => b.classList.toggle('on', b.dataset.dir === n.d));
+    }
     const t = el.querySelector('.mtext'); if (t.textContent !== n.t) t.textContent = n.t;
     const ta = el.querySelector('.medit'); if (editNote !== n.id && ta.value !== n.t) ta.value = n.t;     // 打ち込み中の欄は、書き換えない
   }
@@ -423,7 +439,7 @@
   // 文字が枠に収まらないときは、高さを足す（隠れて読めなくならないように。小さくはしない）
   function growNote(n, ta) {
     const need = ta.scrollHeight;
-    if (need > ta.clientHeight + 1) n.h = clampN(Math.max(n.h, (need + 6) / H), 0.06, 1 - n.y - NOTE_TAIL);
+    if (need > ta.clientHeight + 1) n.h = clampN(Math.max(n.h, (need + 6) / H), 0.06, 1 - n.y - tailPad(n, 'b'));
   }
   function queueNote(id, patch) {
     notePatch[id] = Object.assign(notePatch[id] || {}, patch);
@@ -438,12 +454,13 @@
     if (!m || typeof m.id !== 'string') return;
     if (m.o === 'n') {
       if (noteById[m.id]) return;
-      const n = { id: m.id, s: m.s, x: m.x, y: m.y, w: m.w, h: m.h, c: m.c, t: String(m.t || '') };
+      const n = { id: m.id, s: m.s, x: m.x, y: m.y, w: m.w, h: m.h, c: m.c, d: 'tblr'.indexOf(m.d) >= 0 && m.d ? m.d : 'b', t: String(m.t || '') };
       (notes[n.s] = notes[n.s] || []).push(n); noteById[n.id] = n;
     } else if (m.o === 'm') {
       const n = noteById[m.id]; if (!n) return;
       ['x', 'y', 'w', 'h', 'c'].forEach(k => { if (typeof m[k] === 'number') n[k] = m[k]; });
       if (typeof m.t === 'string') n.t = m.t;
+      if (typeof m.d === 'string' && m.d.length === 1 && 'tblr'.indexOf(m.d) >= 0) n.d = m.d;
     } else if (m.o === 'd') {
       const n = noteById[m.id]; if (!n) return;
       notes[n.s] = (notes[n.s] || []).filter(x => x !== n); delete noteById[n.id];
@@ -456,7 +473,7 @@
     const w = 0.3, h = 0.17;
     let p = slidePoint(ptr.x, ptr.y);
     if (p[0] < 0 || p[0] > 1 || p[1] < 0 || p[1] > 1) p = [0.5, 0.45];                     // マウスがスライドの外（まだ動かしていない・黒い余白）のときは、中央
-    const m = { o: 'n', s: idx, id: idPrefix + 'n' + (++noteSeq), x: clampN(p[0] - w / 2, 0, 1 - w), y: clampN(p[1] - h / 2, 0, 1 - h - NOTE_TAIL), w: w, h: h, c: penColor, t: '' };
+    const m = { o: 'n', s: idx, id: idPrefix + 'n' + (++noteSeq), x: clampN(p[0] - w / 2, 0, 1 - w), y: clampN(p[1] - h / 2, 0, 1 - h - NOTE_TAIL), w: w, h: h, c: penColor, d: 'b', t: '' };
     applyNote(m); send({ nt: m }); startEdit(m.id);
   }
   function startEdit(id) {
@@ -487,7 +504,7 @@
     if (e.button !== 0) return;
     e.stopPropagation();                                                                   // 下のスライドへの操作（書き込み・拡大の囲み・クリックで次へ）にしない
     if (e.target.classList.contains('medit')) return;                                      // 打ち込み中の欄では、カーソルの移動・範囲選択に任せる
-    if (e.target.classList.contains('mdel')) return;
+    if (e.target.classList.contains('mdel') || (e.target.dataset && e.target.dataset.dir)) return;
     if (editNote === id) endEdit();
     const n = noteById[id]; if (!n) return;
     selectNote(id);
@@ -502,9 +519,20 @@
     if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 3) d.moved = true;
     if (!d.moved) return;
     const dx = (e.clientX - d.x) / d.rw, dy = (e.clientY - d.y) / d.rh;
-    if (d.mode === 'move') { n.x = clampN(d.ox + dx, 0, Math.max(0, 1 - n.w)); n.y = clampN(d.oy + dy, 0, Math.max(0, 1 - n.h - NOTE_TAIL)); queueNote(n.id, { x: n.x, y: n.y }); }
-    else { n.w = clampN(d.ow + dx, 0.08, 1 - n.x); n.h = clampN(d.oh + dy, 0.06, 1 - n.y - NOTE_TAIL); queueNote(n.id, { w: n.w, h: n.h }); }
+    if (d.mode === 'move') { keepNoteInside(n, d.ox + dx, d.oy + dy); queueNote(n.id, { x: n.x, y: n.y }); }
+    else { n.w = clampN(d.ow + dx, 0.08, 1 - n.x - tailPad(n, 'r')); n.h = clampN(d.oh + dy, 0.06, 1 - n.y - tailPad(n, 'b')); queueNote(n.id, { w: n.w, h: n.h }); }
     renderNotes();
+  }
+  // 吹き出し口（枠の外へ出る分）も含めて、スライドの中に収める
+  function keepNoteInside(n, x, y) {
+    const x0 = tailPad(n, 'l'), y0 = tailPad(n, 't');
+    n.x = clampN(x, x0, Math.max(x0, 1 - n.w - tailPad(n, 'r'))); n.y = clampN(y, y0, Math.max(y0, 1 - n.h - tailPad(n, 'b')));
+  }
+  function setNoteDir(id, side) {
+    const n = noteById[id]; if (!n || n.d === side || 'tblr'.indexOf(side) < 0) return;
+    n.d = side; keepNoteInside(n, n.x, n.y);
+    n.w = Math.min(n.w, 1 - n.x - tailPad(n, 'r')); n.h = Math.min(n.h, 1 - n.y - tailPad(n, 'b'));
+    queueNote(id, { d: n.d, x: n.x, y: n.y, w: n.w, h: n.h }); renderNotes();
   }
   function noteUp() {
     if (!ndrag) return;
@@ -619,7 +647,7 @@
   // 撮る間だけ、レーザーの点・案内・地図・枠を隠す（聴衆に見えない補助表示は、写さない）
   let shotBusy = false;
   const shotStyle = document.createElement('style');
-  shotStyle.textContent = 'body.shot #laser, body.shot #toast, body.shot #hud, body.shot #zmap, body.shot #zframe, body.shot #zsel, body.shot #help, body.shot #diag, body.shot .memo .mgrip, body.shot .memo .mdel { visibility: hidden !important; } body.shot .memo.sel { outline: none !important; }';
+  shotStyle.textContent = 'body.shot #laser, body.shot #toast, body.shot #hud, body.shot #zmap, body.shot #zframe, body.shot #zsel, body.shot #help, body.shot #diag, body.shot .memo .mgrip, body.shot .memo .mdel, body.shot .memo .mdir { visibility: hidden !important; } body.shot .memo.sel { outline: none !important; }';
   document.head.appendChild(shotStyle);
   async function saveShot() {
     const api = window.pywebview && window.pywebview.api;
@@ -678,7 +706,7 @@
   // ---- 操作
   const HELP = [['→ ↓ Space Enter', '次のスライド'], ['← ↑ BackSpace', '前のスライド'], ['Home / End', '最初 / 最後'], ['数字 + Enter', 'そのスライドへ'],
     ['G / Tab', 'スライド一覧'], ['B / W', '暗転 / 白画面'], ['L', 'レーザーポインターの入切（入れている間、ドラッグで書き込める）'], ['[ / ]', 'ポインター・ペンの大きさ（小さく / 大きく）'], ['C', 'ペンの色'], ['M', 'ペンの種類（ペン・マーカー・直線・矢印）'],
-    ['ドラッグ', '書き込み（Shift: 直線、Ctrl: 矢印）'], ['U / E / Shift+E', '1 本戻す / このスライドを消す / すべて消す'], ['T', 'メモ書き（吹き出し）を、マウスの位置に作る。ドラッグで動かし、右下の角で大きさを変える。ダブルクリックで書き直す。Delete で消す（Esc で打ち込みを終える）'], ['Z', '部分拡大（入れた直後は等倍。L が切れているとき、ドラッグした範囲を拡大。ホイールで倍率 1〜5 倍。拡大中は、枠（発表者ビュー）または右下の地図（1 画面）の縁をドラッグして、位置を動かす）'],
+    ['ドラッグ', '書き込み（Shift: 直線、Ctrl: 矢印）'], ['U / E / Shift+E', '1 本戻す / このスライドを消す / すべて消す'], ['T', 'メモ書き（吹き出し）を、マウスの位置に作る。ドラッグで動かし、右下の角で大きさを変え、周りの ▲▼◀▶ で吹き出し口の向きを変える。ダブルクリックで書き直す。Delete で消す（Esc で打ち込みを終える）'], ['Z', '部分拡大（入れた直後は等倍。L が切れているとき、ドラッグした範囲を拡大。ホイールで倍率 1〜5 倍。拡大中は、枠（発表者ビュー）または右下の地図（1 画面）の縁をドラッグして、位置を動かす）'],
     ['R', '画面の比率を切り替える'], ['F', '全画面の入切'], ['O', '発表者ビューを開く'], ['S', '聴衆の画面を、書き込みごと PNG に保存'], ['P / Shift+P', '印刷 / ノート付きの配布資料'], ['Esc', '閉じる'], ['?', 'この説明']];
   function toggleHelp() {
     const h = $('help'); if (!h.firstChild) h.innerHTML = '<div>' + HELP.map(r => '<div><b>' + r[0] + '</b>' + r[1] + '</div>').join('') + '</div>';

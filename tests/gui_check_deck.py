@@ -573,6 +573,16 @@ def drive():
     check("別のスライドには、メモは出ない（スライドごとに覚える）", [len(memos(aud)), len(memos(pres))], [0, 0])
     aud.evaluate_js("Deck.goto(%d)" % d_i); time.sleep(.8)
     check("戻ると、また出る（位置も同じ）", [len(memos(aud)), len(memos(pres)), memos(aud)[0]['l']], [1, 1, ma['l']])
+    geo = lambda win: json.loads(win.evaluate_js("(() => { const m = document.querySelector('.memo'), r = m.getBoundingClientRect(), t = m.querySelector('.mtail').getBoundingClientRect(), L = m.parentNode.getBoundingClientRect();"
+                                                 " return JSON.stringify({d: m.dataset.d, tl: t.left - r.left, tr: t.right - r.right, tt: t.top - r.top, tb: t.bottom - r.bottom, in: [Math.min(r.left, t.left) >= L.left - 1, Math.max(r.right, t.right) <= L.right + 1, Math.min(r.top, t.top) >= L.top - 1, Math.max(r.bottom, t.bottom) <= L.bottom + 1]}); })()"))
+    g = geo(aud)
+    check("吹き出し口は、はじめ下に出る（枠の下へ出る）", [g['d'], g['tb'] > 5, g['tt'] > 0], ['b', True, True])
+    for side, cond in (('t', lambda g: g['tt'] < -5), ('l', lambda g: g['tl'] < -5), ('r', lambda g: g['tr'] > 5), ('b', lambda g: g['tb'] > 5)):
+        aud.evaluate_js("document.querySelector('.memo .mdir-%s').dispatchEvent(new MouseEvent('click', {bubbles: true, button: 0}))" % side); time.sleep(.8)
+        ga, gp = geo(aud), geo(pres)
+        check("吹き出し口を%sへ変えると、その辺に出る（両方の画面で同じ。スライドの外へはみ出さない）" % {'t': '上', 'l': '左', 'r': '右', 'b': '下'}[side],
+              [ga['d'], gp['d'], cond(ga), cond(gp), all(ga['in'])], [side, side, True, True, True])
+    check("向きを変えても、スライドは進まない・メモは増えない", [st(aud)['i'], len(memos(aud))], [i_memo, 1])
     aud.evaluate_js("document.querySelector('.memo .mdel').dispatchEvent(new MouseEvent('click', {bubbles: true, button: 0}))"); time.sleep(.8)
     check("×で、メモが消える（両方の画面）", [len(memos(aud)), len(memos(pres)), st(aud)['i']], [0, 0, i_memo])
     key(aud, 't'); aud.evaluate_js("document.querySelector('.memo .medit').dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))"); time.sleep(.6)
