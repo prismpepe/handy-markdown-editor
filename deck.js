@@ -79,9 +79,9 @@
     d.textContent = t + '\n（Ctrl+Shift+D で閉じる。赤い輪が、カーソルと重なるか）';
   }
 
-  function toast(text) {
+  function toast(text, ms) {
     const t = $('toast'); t.textContent = text; t.classList.add('on');
-    clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 1600);
+    clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), ms || 1600);
   }
   const ratioValue = () => ratioKey === 'auto' ? innerWidth / Math.max(1, innerHeight) : RATIOS.find(r => r[0] === ratioKey)[1];
 
@@ -400,7 +400,7 @@
   // ---- 発表者ビュー（手元の画面）
   // 発表者ビューの下に出す、キー操作のメモ（キーは、この画面でも、聴衆の画面でも使える。L・Z は、マウスのある画面で働く）
   const PRESENTER_HINT = '<b>→</b>次　<b>←</b>前　<b>数字+Enter</b>そのスライドへ　<b>G</b>スライド一覧　<b>B</b>暗転　<b>W</b>白画面　<b>R</b>画面の比率　<b>F</b>全画面　<b>?</b>操作の一覧'
-    + '<br><b>L</b>レーザーポインター　<b>[</b><b>]</b>大きさ　<b>C</b>色　<b>M</b>ペンの種類　<b>ドラッグ</b>書き込み（Shift 直線・Ctrl 矢印）　<b>U</b>戻す　<b>E</b>消す'
+    + '<br><b>L</b>レーザーポインター　<b>[</b><b>]</b>大きさ　<b>C</b>色　<b>M</b>ペンの種類　<b>ドラッグ</b>書き込み（Shift 直線・Ctrl 矢印）　<b>U</b>戻す　<b>E</b>消す　<b>S</b>聴衆の画面を保存'
     + '<br><b>Z</b>部分拡大（等倍から）　<b>ドラッグ</b>囲んだ範囲を拡大（L が切れているとき）　<b>ホイール</b>倍率　<b>黄色い枠の縁をドラッグ</b>拡大の位置を動かす'
     + '<br><span class="sub">L が入っていれば、Z との順序に関係なく、ドラッグは書き込み</span>';
   function renderModes() {
@@ -458,6 +458,26 @@
     e.textContent = pad(Math.floor(sec / 60)) + ':' + pad(sec % 60);
   }
 
+  // ---- 聴衆の画面を保存（S）。書き込み・部分拡大を含めて、聴衆に見えているままを PNG にする。撮るのは Python 側（WebView2 の取り込み）。
+  // 撮る間だけ、レーザーの点・案内・地図・枠を隠す（聴衆に見えない補助表示は、写さない）
+  let shotBusy = false;
+  const shotStyle = document.createElement('style');
+  shotStyle.textContent = 'body.shot #laser, body.shot #toast, body.shot #hud, body.shot #zmap, body.shot #zframe, body.shot #zsel, body.shot #help, body.shot #diag { visibility: hidden !important; }';
+  document.head.appendChild(shotStyle);
+  async function saveShot() {
+    const api = window.pywebview && window.pywebview.api;
+    if (role === 'standalone' || !api || !api.capture_screen) { toast('画面の保存は、アプリから発表しているときだけ使えます（ブラウザーで開いた HTML では使えません）', 3500); return; }
+    if (overviewOn || $('help').classList.contains('on')) return;
+    if (shotBusy) return;
+    shotBusy = true; toast('聴衆の画面を保存しています…');
+    try {
+      const r = await api.capture_screen({ n: idx + 1 });
+      if (r && r.path) { const p = r.path.split('\\'); toast('保存しました: ' + p.slice(-2).join('\\'), 4000); }
+      else toast((r && r.error) || '保存できませんでした', 4000);
+    } catch (e) { toast('保存できませんでした: ' + e, 4000); }
+    finally { shotBusy = false; }
+  }
+
   // ---- 印刷・PDF（スライド: 1 スライド 1 ページ、配布資料: A4 縦にスライドとノート）
   // preparePrint は、印刷用の紙面を組む（印刷の実行は、呼び出し側）。紙面の大きさ（px）を返す。endPrint で片付ける
   function preparePrint(handout) {
@@ -502,7 +522,7 @@
   const HELP = [['→ ↓ Space Enter', '次のスライド'], ['← ↑ BackSpace', '前のスライド'], ['Home / End', '最初 / 最後'], ['数字 + Enter', 'そのスライドへ'],
     ['G / Tab', 'スライド一覧'], ['B / W', '暗転 / 白画面'], ['L', 'レーザーポインターの入切（入れている間、ドラッグで書き込める）'], ['[ / ]', 'ポインター・ペンの大きさ（小さく / 大きく）'], ['C', 'ペンの色'], ['M', 'ペンの種類（ペン・マーカー・直線・矢印）'],
     ['ドラッグ', '書き込み（Shift: 直線、Ctrl: 矢印）'], ['U / E / Shift+E', '1 本戻す / このスライドを消す / すべて消す'], ['Z', '部分拡大（入れた直後は等倍。L が切れているとき、ドラッグした範囲を拡大。ホイールで倍率 1〜5 倍。拡大中は、枠（発表者ビュー）または右下の地図（1 画面）の縁をドラッグして、位置を動かす）'],
-    ['R', '画面の比率を切り替える'], ['F', '全画面の入切'], ['O', '発表者ビューを開く'], ['P / Shift+P', '印刷 / ノート付きの配布資料'], ['Esc', '閉じる'], ['?', 'この説明']];
+    ['R', '画面の比率を切り替える'], ['F', '全画面の入切'], ['O', '発表者ビューを開く'], ['S', '聴衆の画面を、書き込みごと PNG に保存'], ['P / Shift+P', '印刷 / ノート付きの配布資料'], ['Esc', '閉じる'], ['?', 'この説明']];
   function toggleHelp() {
     const h = $('help'); if (!h.firstChild) h.innerHTML = '<div>' + HELP.map(r => '<div><b>' + r[0] + '</b>' + r[1] + '</div>').join('') + '</div>';
     h.classList.toggle('on');
@@ -557,6 +577,7 @@
     else if (k === ']') setLaser(1);
     else if (k === 'f' || k === 'F') toggleFullscreen();
     else if (k === 'o' || k === 'O') { if (role === 'audience' && window.pywebview && window.pywebview.api && window.pywebview.api.open_presenter) window.pywebview.api.open_presenter(); }
+    else if (k === 's' || k === 'S') saveShot();
     else if (k === 'p') printDeck(false);
     else if (k === 'P') printDeck(true);
     else if (k === '?' || k === '/') toggleHelp();
@@ -597,6 +618,7 @@
     state: () => ({ i: idx, n: slides.length, black: black, ratio: ratioKey, W: W, scale: scale, laser: laserOn, zoom: zoomOn, zk: zoomK, zc: [zc.u, zc.v], va: audAspect, draw: laserOn, tool: PEN_TOOLS[penTool][0], color: penColor, ink: (marks[idx] || []).length, inkAll: Object.values(marks).reduce((n, a) => n + a.length, 0), lz: laserUnits, lpx: parseFloat(($('laser') || { style: {} }).style.width) || 0, overview: overviewOn, role: role, t0: startTime }),
     next: next, prev: prev, goto: i => show(i), overflow: overflowList, shrunk: shrunkList, setRatio: setRatio, fitAll: fitAll, print: printDeck,
     preparePrint: preparePrint, endPrint: endPrint,
+    beginShot: () => { document.body.classList.add('shot'); }, endShot: () => { document.body.classList.remove('shot'); },
   };
 
   // ---- 起動

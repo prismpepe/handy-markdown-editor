@@ -212,7 +212,7 @@ async function startPresentation() {
       const notes = measured.concat(built.warnings);
       if (kind === 'html') { await deckSaveHtml(built, notes); return; }
       if (kind) { await deckSavePdf(built, kind, notes); return; }
-      const r = await api.deck_open(built.html, { screen: opts.screen, presenter: opts.presenter, title: opts.title });
+      const r = await api.deck_open(built.html, { screen: opts.screen, presenter: opts.presenter, title: opts.title, shot_dir: deckDirName(), shot_base: deckBaseName() });
       if (r.error) { DECK_HOST.say(r.error); return; }
       if (notes.length) DECK_HOST.say('※ ' + notes.join(' ※ '));
       return;

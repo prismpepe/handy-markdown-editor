@@ -265,7 +265,7 @@ def test_PDFにする内容が正しくなければ_作らない(tmp_path):
 def test_橋渡しの属性は_JavaScriptに出ない():
     b = deck._Bridge(deck.DeckHost(lambda n: n), "audience")
     public = [n for n in dir(b) if not n.startswith("_")]
-    assert sorted(public) == ["close_all", "has_presenter", "open_presenter", "sync", "toggle_fullscreen"]
+    assert sorted(public) == ["capture_screen", "close_all", "has_presenter", "open_presenter", "sync", "toggle_fullscreen"]
 
 
 def test_部品の読み込み():
@@ -425,3 +425,41 @@ def test_DPI_設定に失敗しても_起動は止まらない():
     def boom(v):
         raise OSError("denied")
     assert mdeditor.set_dpi_mode(env="", setter=boom) == "permonitor"
+
+# ---- 聴衆の画面の保存（S キー）。保存先と名前
+def _host(**opts):
+    h = deck.DeckHost(lambda p: p)
+    h._opts = dict(opts)
+    return h
+
+
+def test_画面の保存先は_文書の隣の_文書名_スライドの画面(tmp_path):
+    h = _host(shot_dir=str(tmp_path), shot_base="理事会")
+    assert h.shot_dir() == os.path.join(str(tmp_path), "理事会-スライドの画面")
+
+
+def test_画面の保存先の文書名に_ファイル名に使えない文字があっても作れる(tmp_path):
+    h = _host(shot_dir=str(tmp_path), shot_base='a/b:c*d?"e')
+    name = os.path.basename(h.shot_dir())
+    assert not any(c in name for c in '/\\:*?"<>|') and name.endswith("-スライドの画面")
+
+
+def test_文書の場所が無い_または存在しなければ_ピクチャの発表の画面():
+    for opts in ({}, {"shot_dir": None}, {"shot_dir": "Z:\\\\no\\such\\dir"}, {"shot_dir": 5}):
+        d = _host(**opts).shot_dir()
+        assert d.endswith(os.path.join("Pictures", "発表の画面")), opts
+
+
+def test_画面の保存の名前は_スライド番号と時刻_同じ秒なら連番で上書きしない(tmp_path):
+    f = str(tmp_path)
+    first = deck.DeckHost.shot_name(f, 3, now=1_800_000_000)
+    assert os.path.basename(first).startswith("スライド03_") and first.endswith(".png")
+    open(first, "wb").close()
+    second = deck.DeckHost.shot_name(f, 3, now=1_800_000_000)
+    assert second != first and second.endswith("_2.png")
+    open(second, "wb").close()
+    assert deck.DeckHost.shot_name(f, 3, now=1_800_000_000).endswith("_3.png")
+
+
+def test_聴衆の画面が開いていないときの保存は_エラーで返す():
+    assert _host().capture_screen({"n": 1}) == {"error": "聴衆の画面が開いていません"}

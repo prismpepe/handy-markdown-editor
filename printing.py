@@ -94,8 +94,9 @@ def _on_ui(window, fn):
     return box.get("v")
 
 
-def _wait(task):
-    deadline = time.time() + TIMEOUT
+def _wait(task, want_result=True, timeout=TIMEOUT):
+    """Task の完了を待つ。want_result=False は、結果を持たない Task（Task<T> でないもの）用。"""
+    deadline = time.time() + timeout
     while not task.IsCompleted:
         if time.time() > deadline:
             raise PrintError("時間内に終わりませんでした")
@@ -105,7 +106,7 @@ def _wait(task):
         raise PrintError(str(inner or task.Exception))
     if task.IsCanceled:
         raise PrintError("取り消されました")
-    return task.Result
+    return task.Result if want_result else None
 
 
 def _settings(window, o, ranges, for_print=False):
@@ -167,6 +168,26 @@ def count_pages(window, o):
 def save_pdf(window, o, ranges, path):
     _to_pdf(window, o, ranges, path)
     return path
+
+
+def capture_png(window, timeout=15):
+    """窓の中身（WebView2 に描かれているもの）を、見たままの PNG にして、バイト列で返す。
+
+    画面の取り込み（BitBlt など）と違い、GPU で描かれた内容も、ほかの窓に隠れていても、欠けずに撮れる。
+    OS のカーソルは写らない。"""
+    import Microsoft.Web.WebView2.Core as C
+    from System.IO import MemoryStream
+    box = {}
+
+    def start():
+        box["ms"] = MemoryStream()
+        return _core(window).CapturePreviewAsync(C.CoreWebView2CapturePreviewImageFormat.Png, box["ms"])
+
+    _wait(_on_ui(window, start), want_result=False, timeout=timeout)
+    data = bytes(bytearray(box["ms"].ToArray()))
+    if not data.startswith(b"\x89PNG"):
+        raise PrintError("画面を画像にできませんでした")
+    return data
 
 
 def save_pdf_sized(window, path, width_px, height_px, margin_mm=0):

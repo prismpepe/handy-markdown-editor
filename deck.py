@@ -265,6 +265,10 @@ class _Bridge:
     def open_presenter(self):
         self._host.open_presenter()
 
+    def capture_screen(self, info):
+        """聴衆の画面を、書き込みごと PNG に保存する（どちらの画面のキー S からも呼ぶ）。{path} か {error} を返す。"""
+        return self._host.capture_screen(info)
+
 
 LOAD_TIMEOUT = 25                 # 発表の画面が動き出すまでに待つ秒数。これを超えたら、閉じて知らせる
 
@@ -281,6 +285,7 @@ class DeckHost:
         self._tmpdir = None                               # 発表の画面を、ファイルとして置く一時フォルダー
         self._error = None                                # 画面が読み込めなかったときの知らせ（1 度だけ渡す）
         self._lock = threading.RLock()
+        self._shot_lock = threading.Lock()                 # 聴衆の画面の保存（S キー）が、重ならないように
 
     # ---- 部品
     def assets(self):
@@ -390,6 +395,59 @@ class DeckHost:
             if opts.get("presenter"):
                 self._make("presenter", title + "（発表者ビュー）", self._screen(pres_screen), False)
         return {"error": None, "windows": sorted(self._windows)}
+
+    # ---- 聴衆の画面の保存（S キー）。書き込み・拡大を含めて、聴衆に見えているままを PNG にする
+    def shot_dir(self):
+        """保存先のフォルダー。文書の隣の「<文書名>-スライドの画面」。文書が無ければ、ピクチャの「発表の画面」。"""
+        base = self._opts.get("shot_dir")
+        if isinstance(base, str) and base and os.path.isdir(base):
+            name = re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", str(self._opts.get("shot_base") or "無題")).strip(" .") or "無題"
+            return os.path.join(base, name + "-スライドの画面")
+        return os.path.join(os.path.expanduser("~"), "Pictures", "発表の画面")
+
+    @staticmethod
+    def shot_name(folder, n, now=None):
+        """「スライド03_20261213-101530.png」。同じ秒に 2 枚撮ったときは、_2、_3 を付ける（上書きしない）。"""
+        stamp = time.strftime("%Y%m%d-%H%M%S", time.localtime(now))
+        head = "スライド%02d_%s" % (n, stamp)
+        path = os.path.join(folder, head + ".png")
+        k = 2
+        while os.path.exists(path):
+            path = os.path.join(folder, "%s_%d.png" % (head, k))
+            k += 1
+        return path
+
+    def capture_screen(self, info):
+        w = self._windows.get("audience")
+        if w is None:
+            return {"error": "聴衆の画面が開いていません"}
+        n = info.get("n") if isinstance(info, dict) else None
+        n = n if isinstance(n, int) and not isinstance(n, bool) and 0 <= n <= 9999 else 0
+        if not self._shot_lock.acquire(blocking=False):
+            return {"error": "保存中です"}
+        try:
+            import printing
+            folder = self.shot_dir()
+            os.makedirs(folder, exist_ok=True)
+            try:
+                w.evaluate_js("window.Deck && window.Deck.beginShot()")       # レーザー・案内・地図を隠す
+                time.sleep(0.25)                                              # 隠したあとの描き直しを待つ
+                data = printing.capture_png(w)
+            finally:
+                try:
+                    w.evaluate_js("window.Deck && window.Deck.endShot()")
+                except Exception:
+                    pass
+            path = self.shot_name(folder, n)
+            with open(path, "wb") as f:
+                f.write(data)
+            return {"path": path, "bytes": len(data)}
+        except OSError as e:
+            return {"error": "保存できませんでした: %s" % e}
+        except Exception as e:           # noqa: BLE001  WebView2 の失敗も、利用者に分かる形で返す
+            return {"error": "画面を保存できませんでした: %s" % e}
+        finally:
+            self._shot_lock.release()
 
     def open_presenter(self):
         with self._lock:

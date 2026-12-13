@@ -167,6 +167,72 @@ def last_attr(win, name):
     return win.evaluate_js("document.querySelector('#ink, svg.ink').lastElementChild.getAttribute(%s)" % json.dumps(name))
 
 
+def pngs(d):
+    return sorted(f for f in os.listdir(d) if f.endswith('.png')) if os.path.isdir(d) else []
+
+
+def wait_pngs(d, n, timeout=20):
+    t = time.time()
+    while time.time() - t < timeout:
+        if len(pngs(d)) >= n:
+            time.sleep(.3)
+            return True
+        time.sleep(.2)
+    return False
+
+
+def read_png(path):
+    """8 ビットの PNG（RGB / RGBA・インターレースなし）を読む。戻り値: (幅, 高さ, 1 画素のバイト数, 行のリスト)"""
+    import struct
+    import zlib
+    b = open(path, 'rb').read()
+    assert b[:8] == b'\x89PNG\r\n\x1a\n', 'PNG ではない'
+    pos, idat = 8, b''
+    while pos < len(b):
+        ln, typ = struct.unpack('>I4s', b[pos:pos + 8])
+        data = b[pos + 8:pos + 8 + ln]
+        pos += 12 + ln
+        if typ == b'IHDR':
+            w, h, depth, ctype, _, _, inter = struct.unpack('>IIBBBBB', data)
+        elif typ == b'IDAT':
+            idat += data
+    assert depth == 8 and inter == 0 and ctype in (2, 6), (depth, ctype, inter)
+    bpp = 3 if ctype == 2 else 4
+    raw, stride, rows, prev, i = zlib.decompress(idat), w * bpp, [], bytearray(w * bpp), 0
+    for _ in range(h):
+        f, line = raw[i], bytearray(raw[i + 1:i + 1 + stride])
+        i += 1 + stride
+        if f:
+            for x in range(stride):
+                a = line[x - bpp] if x >= bpp else 0
+                up = prev[x]
+                c = prev[x - bpp] if x >= bpp else 0
+                if f == 1:
+                    line[x] = (line[x] + a) & 255
+                elif f == 2:
+                    line[x] = (line[x] + up) & 255
+                elif f == 3:
+                    line[x] = (line[x] + (a + up) // 2) & 255
+                else:
+                    p = a + up - c
+                    pa, pb, pc = abs(p - a), abs(p - up), abs(p - c)
+                    line[x] = (line[x] + (a if pa <= pb and pa <= pc else (up if pb <= pc else c))) & 255
+        rows.append(line)
+        prev = line
+    return w, h, bpp, rows
+
+
+def count_reddish(img):
+    """赤っぽい画素の数（赤が強く、緑・青が弱い）。画面の色の出方（表示の色設定）で、ぴったりの色は変わるので、色相で数える。"""
+    w, h, bpp, rows = img
+    n = 0
+    for line in rows:
+        for x in range(0, w * bpp, bpp):
+            if line[x] > 150 and line[x + 1] < 110 and line[x + 2] < 110:
+                n += 1
+    return n
+
+
 def drive():
     time.sleep(8)
     js("%s(%s)" % (OPEN, json.dumps(DOC)))
@@ -381,7 +447,7 @@ def drive():
 
     # --- 聴衆の画面と発表者ビューの連動（全画面にしない）
     html, _ = build()
-    r = api.deck_open(html, {'screen': 0, 'presenter': True, 'fullscreen': False, 'title': '試験'})
+    r = api.deck_open(html, {'screen': 0, 'presenter': True, 'fullscreen': False, 'title': '試験', 'shot_dir': tmp, 'shot_base': 'deck'})
     check("発表を始める（聴衆と発表者ビューの 2 つ）", [r['error'], r['windows']], [None, ['audience', 'presenter']])
     ws = api._deck._windows
     ok1 = wait("!!(window.Deck && window.Deck.state)", 25, ws['audience']) and wait("!!(window.Deck && window.Deck.state)", 25, ws['presenter'])
@@ -425,10 +491,26 @@ def drive():
     check("発表者ビューの C で、ペンの色が変わり、聴衆の画面にも合う", [st(pres)['color'], st(aud)['color']], [1, 1])
     drag(aud, '#scaler', 0.1, 0.1, 0.3, 0.2); time.sleep(.8)
     check("聴衆の画面で書いた線も、発表者ビューに出る（青）", [st(aud)['ink'], st(pres)['ink'], pres.evaluate_js("document.querySelector('#presenter svg.ink').lastElementChild.getAttribute('stroke')")], [2, 2, '#1f6feb'])
+    # --- 聴衆の画面の保存（S）。書き込みごと PNG になり、補助表示（レーザー・案内）は写らない
+    shotdir = os.path.join(tmp, 'deck-スライドの画面')
+    key(pres, 's')
+    check("発表者ビューの S で、聴衆の画面が PNG で保存される（文書の隣の「文書名-スライドの画面」）", wait_pngs(shotdir, 1), True)
+    f1 = pngs(shotdir)[0] if pngs(shotdir) else ''
+    check("名前は「スライド番号_日時」", bool(re.match(r'^スライド01_\d{8}-\d{6}\.png$', f1)), True)
+    img = read_png(os.path.join(shotdir, f1))
+    iw, ih = aud.evaluate_js("[innerWidth, innerHeight]")
+    check("画像の大きさは、聴衆の窓の表示領域と同じ（窓の枠は含まない）", [abs(img[0] - iw) <= 2, abs(img[1] - ih) <= 2], [True, True])
+    check("赤い書き込みが、画像に写っている", count_reddish(img) > 500, True)
+    check("撮ったあとは、補助表示を隠す印が外れる（両方の画面）", [aud.evaluate_js("document.body.classList.contains('shot')"), pres.evaluate_js("document.body.classList.contains('shot')")], [False, False])
+    check("発表者ビューに、保存した知らせが出る", "保存しました" in pres.evaluate_js("document.getElementById('toast').textContent"), True)
     key(pres, 'u'); time.sleep(.8)
     check("発表者ビューの U で、聴衆の画面の線も 1 本戻る", [st(pres)['ink'], st(aud)['ink']], [1, 1])
     key(aud, 'e'); time.sleep(.8)
     check("聴衆の画面の E で、発表者ビューの書き込みも消える", [st(pres)['ink'], st(aud)['ink']], [0, 0])
+    key(aud, 's')
+    check("聴衆の画面の S でも保存できる（2 枚目。名前が重ならない）", wait_pngs(shotdir, 2), True)
+    img2 = read_png(os.path.join(shotdir, pngs(shotdir)[-1]))
+    check("書き込みを消したあとの画像には、赤が写らない（レーザーの点も写らない）", count_reddish(img2) < 100, True)
     key(aud, 'l'); time.sleep(.8)
     check("聴衆の画面で L を切ると、発表者ビューでも切れて、書き込めなくなる", [st(pres)['laser'], st(aud)['laser'], st(pres)['draw']], [False, False, False])
     drag(pres, '#presenter .cur-pane .inner', 0.3, 0.3, 0.5, 0.4); time.sleep(.6)
