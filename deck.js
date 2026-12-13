@@ -297,11 +297,11 @@
     if (P.length === 1) return '<circle cx="' + a[0].toFixed(1) + '" cy="' + a[1].toFixed(1) + '" r="' + (w / 2) + '" fill="' + c + '"/>';
     return '<polyline points="' + P.map(q => q[0].toFixed(1) + ',' + q[1].toFixed(1)).join(' ') + '"' + base + '/>';
   }
-  function inkSvg() {
+  function inkSvg(i) {
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svg.setAttribute('class', 'ink'); svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
     svg.style.cssText = 'position:absolute;left:0;top:0;width:' + W + 'px;height:' + H + 'px;pointer-events:none;overflow:visible;z-index:4';
-    svg.innerHTML = (marks[idx] || []).map(strokeMarkup).join('');
+    svg.innerHTML = (marks[i === undefined ? idx : i] || []).map(strokeMarkup).join('');
     return svg;
   }
   // 聴衆の画面: #scaler の中の #ink。発表者ビュー: 「いまのスライド」の複製の中
@@ -646,7 +646,7 @@
   // ---- 発表者ビュー（手元の画面）
   // 発表者ビューの下に出す、キー操作のメモ（キーは、この画面でも、聴衆の画面でも使える。L・Z は、マウスのある画面で働く）
   const PRESENTER_HINT = '<b>→</b>次　<b>←</b>前　<b>数字+Enter</b>そのスライドへ　<b>G</b>スライド一覧　<b>B</b>暗転　<b>W</b>白画面　<b>R</b>画面の比率　<b>F</b>全画面　<b>?</b>操作の一覧'
-    + '<br><b>L</b>レーザーポインター　<b>[</b><b>]</b>大きさ　<b>C</b>色　<b>M</b>ペンの種類　<b>ドラッグ</b>書き込み（Shift 直線・Ctrl 矢印）　<b>U</b>戻す　<b>E</b>消す　<b>T</b>メモ書き　<b>S</b>聴衆の画面を保存'
+    + '<br><b>L</b>レーザーポインター　<b>[</b><b>]</b>大きさ　<b>C</b>色　<b>M</b>ペンの種類　<b>ドラッグ</b>書き込み（Shift 直線・Ctrl 矢印）　<b>U</b>戻す　<b>E</b>消す　<b>T</b>メモ書き　<b>S</b>聴衆の画面を保存　<b>Shift+S</b>全スライドを PDF に保存'
     + '<br><b>Z</b>部分拡大（等倍から）　<b>ドラッグ</b>囲んだ範囲を拡大（L が切れているとき）　<b>ホイール</b>倍率　<b>黄色い枠の縁をドラッグ</b>拡大の位置を動かす'
     + '<br><span class="sub">L が入っていれば、Z との順序に関係なく、ドラッグは書き込み</span>';
   function renderModes() {
@@ -710,6 +710,20 @@
   const shotStyle = document.createElement('style');
   shotStyle.textContent = 'body.shot #laser, body.shot #toast, body.shot #hud, body.shot #zmap, body.shot #zframe, body.shot #zsel, body.shot #help, body.shot #diag, body.shot .memo .mgrip, body.shot .memo .mdel, body.shot .memo .mdir, body.shot .memo .mtip, body.shot .memo .mfs { visibility: hidden !important; } body.shot .memo.sel { outline: none !important; }';
   document.head.appendChild(shotStyle);
+  // 書き込みつきの PDF（Shift+S）。全スライドを 1 ページずつ、線と吹き出しを載せて、1 つの PDF にする。聴衆の画面とは別に、印刷用のページを組んで出す
+  async function savePdf() {
+    const api = window.pywebview && window.pywebview.api;
+    if (role === 'standalone' || !api || !api.capture_pdf) { toast('PDF の保存は、アプリから発表しているときだけ使えます（ブラウザーで開いた HTML では使えません）', 3500); return; }
+    if (overviewOn || $('help').classList.contains('on')) return;
+    if (shotBusy) return;
+    shotBusy = true; toast('書き込みつきの PDF を保存しています…', 20000);
+    try {
+      const r = await api.capture_pdf({});
+      if (r && r.path) { const p = r.path.split('\\'); toast('保存しました（' + r.pages + ' ページ）: ' + p.slice(-2).join('\\'), 5000); }
+      else toast((r && r.error) || '保存できませんでした', 5000);
+    } catch (e) { toast('保存できませんでした: ' + e, 5000); }
+    finally { shotBusy = false; }
+  }
   async function saveShot() {
     const api = window.pywebview && window.pywebview.api;
     if (role === 'standalone' || !api || !api.capture_screen) { toast('画面の保存は、アプリから発表しているときだけ使えます（ブラウザーで開いた HTML では使えません）', 3500); return; }
@@ -726,7 +740,19 @@
 
   // ---- 印刷・PDF（スライド: 1 スライド 1 ページ、配布資料: A4 縦にスライドとノート）
   // preparePrint は、印刷用の紙面を組む（印刷の実行は、呼び出し側）。紙面の大きさ（px）を返す。endPrint で片付ける
-  function preparePrint(handout) {
+  // 書き込み（線）と吹き出しを、ページに載せる（書き込みつきの PDF 用）。吹き出しは、操作用の部品（角・×・青い丸など）を除いた、見えるだけの形にする
+  function addMarks(host, i) {
+    const svg = inkSvg(i); if (svg.childNodes.length) host.appendChild(svg);
+    const list = notes[i] || []; if (!list.length) return;
+    const layer = document.createElement('div'); layer.className = 'memos';
+    list.forEach(n => {
+      const el = makeNote(n); paintNote(el, n); el.classList.remove('sel', 'editing');
+      el.querySelectorAll('.mgrip, .mdel, .mdir, .mtip, .mfs, .medit').forEach(x => x.remove());
+      el.style.pointerEvents = 'none'; layer.appendChild(el);
+    });
+    host.appendChild(layer);
+  }
+  function preparePrint(handout, withMarks) {
     endPrint();
     const root = $('printroot');
     const st = document.createElement('style'); st.id = 'pagestyle';
@@ -737,7 +763,7 @@
       slides.forEach((sl, i) => {
         const page = document.createElement('div'); page.className = 'page'; page.style.width = pw + 'px'; page.style.height = '1020px';
         const inner = document.createElement('div'); inner.style.cssText = 'position:absolute;left:0;top:0;transform-origin:0 0;width:' + W + 'px;height:' + H + 'px;transform:scale(' + s + ');outline:1px solid #888';
-        inner.appendChild(cloneSlide(sl)); page.appendChild(inner);
+        inner.appendChild(cloneSlide(sl)); if (withMarks) addMarks(inner, i); page.appendChild(inner);
         const note = document.createElement('div'); note.className = 'note'; note.style.top = Math.round(H * s + 18) + 'px';
         const n = sl.querySelector('.slide-note'); note.innerHTML = '<b>' + (i + 1) + ' / ' + slides.length + '</b><br>' + (n ? n.innerHTML : '');
         page.appendChild(note); root.appendChild(page);
@@ -745,9 +771,9 @@
     } else {
       w = W; h = H;
       st.textContent = '@page { size: ' + W + 'px ' + H + 'px; margin: 0; }';
-      slides.forEach(sl => {
+      slides.forEach((sl, i) => {
         const page = document.createElement('div'); page.className = 'page'; page.style.width = W + 'px'; page.style.height = H + 'px';
-        page.appendChild(cloneSlide(sl)); root.appendChild(page);
+        page.appendChild(cloneSlide(sl)); if (withMarks) addMarks(page, i); root.appendChild(page);
       });
     }
     document.head.appendChild(st);
@@ -768,7 +794,7 @@
   const HELP = [['→ ↓ Space Enter', '次のスライド'], ['← ↑ BackSpace', '前のスライド'], ['Home / End', '最初 / 最後'], ['数字 + Enter', 'そのスライドへ'],
     ['G / Tab', 'スライド一覧'], ['B / W', '暗転 / 白画面'], ['L', 'レーザーポインターの入切（入れている間、ドラッグで書き込める）'], ['[ / ]', 'ポインター・ペンの大きさ（小さく / 大きく）'], ['C', 'ペンの色'], ['M', 'ペンの種類（ペン・マーカー・直線・矢印）'],
     ['ドラッグ', '書き込み（Shift: 直線、Ctrl: 矢印）'], ['U / E / Shift+E', '1 本戻す / このスライドを消す / すべて消す'], ['T', 'メモ書き（吹き出し）を、マウスの位置に作る。ドラッグで動かし、右下の角で大きさを変え、青い丸で吹き出し口の先端を動かし、A−／A＋（選んでいるときの [ ] も）で文字の大きさを変える。ダブルクリックで書き直す。Delete で消す（Esc で打ち込みを終える）'], ['Z', '部分拡大（入れた直後は等倍。L が切れているとき、ドラッグした範囲を拡大。ホイールで倍率 1〜5 倍。拡大中は、枠（発表者ビュー）または右下の地図（1 画面）の縁をドラッグして、位置を動かす）'],
-    ['R', '画面の比率を切り替える'], ['F', '全画面の入切'], ['O', '発表者ビューを開く'], ['S', '聴衆の画面を、書き込みごと PNG に保存'], ['P / Shift+P', '印刷 / ノート付きの配布資料'], ['Esc', '閉じる'], ['?', 'この説明']];
+    ['R', '画面の比率を切り替える'], ['F', '全画面の入切'], ['O', '発表者ビューを開く'], ['S', '聴衆の画面を、書き込みごと PNG に保存'], ['Shift+S', '全スライドを、書き込み・吹き出しごと PDF に保存'], ['P / Shift+P', '印刷 / ノート付きの配布資料'], ['Esc', '閉じる'], ['?', 'この説明']];
   function toggleHelp() {
     const h = $('help'); if (!h.firstChild) h.innerHTML = '<div>' + HELP.map(r => '<div><b>' + r[0] + '</b>' + r[1] + '</div>').join('') + '</div>';
     h.classList.toggle('on');
@@ -825,7 +851,8 @@
     else if (k === ']') { if (selNote) changeFont(selNote, 1); else setLaser(1); }
     else if (k === 'f' || k === 'F') toggleFullscreen();
     else if (k === 'o' || k === 'O') { if (role === 'audience' && window.pywebview && window.pywebview.api && window.pywebview.api.open_presenter) window.pywebview.api.open_presenter(); }
-    else if (k === 's' || k === 'S') saveShot();
+    else if (k === 's') saveShot();
+    else if (k === 'S') savePdf();
     else if (k === 'p') printDeck(false);
     else if (k === 'P') printDeck(true);
     else if (k === '?' || k === '/') toggleHelp();

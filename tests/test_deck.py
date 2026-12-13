@@ -265,7 +265,7 @@ def test_PDFにする内容が正しくなければ_作らない(tmp_path):
 def test_橋渡しの属性は_JavaScriptに出ない():
     b = deck._Bridge(deck.DeckHost(lambda n: n), "audience")
     public = [n for n in dir(b) if not n.startswith("_")]
-    assert sorted(public) == ["capture_screen", "close_all", "has_presenter", "open_presenter", "sync", "toggle_fullscreen"]
+    assert sorted(public) == ["capture_pdf", "capture_screen", "close_all", "has_presenter", "open_presenter", "sync", "toggle_fullscreen"]
 
 
 def test_部品の読み込み():
@@ -495,3 +495,15 @@ def test_メモの操作は_おかしな値を通さない():
 def test_メモの本文は_長すぎれば切る():
     n = {"o": "m", "id": "an1", "t": "あ" * (deck.NOTE_MAX_CHARS + 50)}
     assert len(deck.clean_note(n)["t"]) == deck.NOTE_MAX_CHARS
+
+
+def test_書き込みつきPDFの名前は_重ならない(tmp_path):
+    a = deck.DeckHost.pdf_name(str(tmp_path), now=1000000000)
+    assert os.path.basename(a).startswith("書き込みつき_") and a.endswith(".pdf")
+    open(a, "wb").close()
+    b = deck.DeckHost.pdf_name(str(tmp_path), now=1000000000)
+    assert b != a and b.endswith("_2.pdf")
+
+
+def test_書き込みつきPDFは_聴衆の画面が無ければ_エラーを返す():
+    assert _host().capture_pdf({}) == {"error": "聴衆の画面が開いていません"}

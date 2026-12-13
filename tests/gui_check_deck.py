@@ -167,6 +167,15 @@ def last_attr(win, name):
     return win.evaluate_js("document.querySelector('#ink, svg.ink').lastElementChild.getAttribute(%s)" % json.dumps(name))
 
 
+def wait_files(d, ext, n, timeout=20):
+    t = time.time()
+    while time.time() - t < timeout:
+        if os.path.isdir(d) and len([f for f in os.listdir(d) if f.endswith(ext)]) >= n:
+            return True
+        time.sleep(.3)
+    return False
+
+
 def pngs(d):
     return sorted(f for f in os.listdir(d) if f.endswith('.png')) if os.path.isdir(d) else []
 
@@ -625,6 +634,21 @@ def _drive():
     check("[ で小さくなる。枠は縮まない（文字が小さくなっても、高さはそのまま）", [fs(aud) < f1, fs(aud) == fs(pres), float(memos(aud)[0]['h'][:-2]) >= float(h0[:-2])], [True, True, True])
     aud.evaluate_js("for (let i = 0; i < 12; i++) document.querySelector('.memo .mfs-m').dispatchEvent(new MouseEvent('click', {bubbles: true, button: 0}))"); time.sleep(.9)
     check("いちばん小さい大きさで止まる（それより小さくならない）", fs(aud), 16.0)
+    # 書き込みつきの PDF（Shift+S）: 線と吹き出しが、そのスライドのページに載る。操作用の部品は載らない
+    drag(pres, '#presenter .cur-pane .inner', 0.1, 0.1, 0.4, 0.2); time.sleep(.8)
+    meta = json.loads(aud.evaluate_js("JSON.stringify((() => { Deck.preparePrint(false, true); const pg = [...document.querySelectorAll('#printroot .page')], cur = pg[%d];"
+                                      " const o = {pages: pg.length, ink: cur.querySelectorAll('svg.ink polyline, svg.ink line, svg.ink circle').length, memo: cur.querySelectorAll('.memo').length, others: pg.filter((p, i) => i !== %d).reduce((a, p) => a + p.querySelectorAll('.memo, svg.ink').length, 0),"
+                                      " parts: document.querySelectorAll('#printroot .memo .mgrip, #printroot .memo .mdel, #printroot .memo .mtip, #printroot .memo .medit, #printroot .memo .mdir').length, text: cur.querySelector('.memo .mtext').textContent};"
+                                      " Deck.endPrint(); o.after = document.getElementById('printroot').children.length; return o; })())" % (i_memo, i_memo)))
+    check("印刷用のページに、全スライド分が並び、そのスライドに線と吹き出しが載る（他のスライドには載らない）", [meta['pages'], meta['ink'] >= 1, meta['memo'], meta['others'], meta['text']], [7, True, 1, 0, memos(aud)[0]['text']])
+    check("吹き出しの操作用の部品（角・×・青い丸・打ち込み欄）は、ページに載らない。組んだページは、あとで片付く", [meta['parts'], meta['after']], [0, 0])
+    key(aud, 'S')
+    check("Shift+S で、書き込みつきの PDF が保存される（文書の隣の「文書名-スライドの画面」）", wait_files(shotdir, '.pdf', 1, 40), True)
+    pdfs = [f for f in os.listdir(shotdir) if f.endswith('.pdf')]
+    data = open(os.path.join(shotdir, pdfs[0]), 'rb').read()
+    check("PDF は 7 ページ（全スライド）で、名前は「書き込みつき_日時.pdf」", [data[:5], len(re.findall(rb'/Type\s*/Page(?![a-z])', data)), bool(re.match(r'^書き込みつき_\d{8}-\d{6}\.pdf$', pdfs[0]))], [b'%PDF-', 7, True])
+    time.sleep(.5)
+    check("保存したあと、画面は元に戻っている（聴衆の画面の印刷用ページは空・メモは残る）", [aud.evaluate_js("document.getElementById('printroot').children.length"), len(memos(aud))], [0, 1])
     aud.evaluate_js("document.querySelector('.memo .mdel').dispatchEvent(new MouseEvent('click', {bubbles: true, button: 0}))"); time.sleep(.8)
     check("×で、メモが消える（両方の画面）", [len(memos(aud)), len(memos(pres)), st(aud)['i']], [0, 0, i_memo])
     key(aud, 't'); aud.evaluate_js("document.querySelector('.memo .medit').dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))"); time.sleep(.6)

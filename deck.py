@@ -301,6 +301,9 @@ class _Bridge:
     def sync(self, state_json):
         self._host._relay(self._role, state_json)
 
+    def capture_pdf(self, info):
+        return self._host.capture_pdf(info)
+
     def has_presenter(self):
         """発表者ビューが開いているか（聴衆の画面が、1 画面か 2 画面かを知るため。1 画面なら、拡大の地図を、聴衆の画面に出す）。"""
         return "presenter" in self._host._windows
@@ -467,6 +470,50 @@ class DeckHost:
             path = os.path.join(folder, "%s_%d.png" % (head, k))
             k += 1
         return path
+
+    @staticmethod
+    def pdf_name(folder, now=None):
+        """「書き込みつき_20261213-101530.pdf」。同じ秒に 2 回保存したときは、_2、_3 を付ける（上書きしない）。"""
+        stamp = time.strftime("%Y%m%d-%H%M%S", time.localtime(now))
+        path = os.path.join(folder, "書き込みつき_%s.pdf" % stamp)
+        k = 2
+        while os.path.exists(path):
+            path = os.path.join(folder, "書き込みつき_%s_%d.pdf" % (stamp, k))
+            k += 1
+        return path
+
+    def capture_pdf(self, info):
+        """いまの書き込み・吹き出しを載せた、全スライドの PDF を、画像と同じフォルダーへ保存する。聴衆の画面の印刷用ページを組んで、WebView2 の PDF 出力で書く。"""
+        w = self._windows.get("audience")
+        if w is None:
+            return {"error": "聴衆の画面が開いていません"}
+        if not self._shot_lock.acquire(blocking=False):
+            return {"error": "保存中です"}
+        try:
+            import printing
+            folder = self.shot_dir()
+            os.makedirs(folder, exist_ok=True)
+            path = self.pdf_name(folder)
+            try:
+                meta = json.loads(w.evaluate_js("JSON.stringify(Deck.preparePrint(false, true))"))
+                time.sleep(0.4)                                               # 組んだページの描画を待つ
+                printing.save_pdf_sized(w, path, meta["w"], meta["h"], 0)
+            finally:
+                try:
+                    w.evaluate_js("window.Deck && window.Deck.endPrint()")
+                except Exception:
+                    pass
+            with open(path, "rb") as f:
+                pages = printing.count_pdf_pages(f.read())
+            return {"path": path, "pages": pages}
+        except printing.PrintError as e:
+            return {"error": str(e)}
+        except OSError as e:
+            return {"error": "保存できませんでした: %s" % e}
+        except Exception as e:           # noqa: BLE001
+            return {"error": "PDF を保存できませんでした: %s" % e}
+        finally:
+            self._shot_lock.release()
 
     def capture_screen(self, info):
         w = self._windows.get("audience")
