@@ -1224,6 +1224,22 @@ class Api:
         self._exported_html = os.path.normcase(os.path.abspath(path))
         return {"error": None, "path": path, "bytes": len(html.encode("utf-8"))}
 
+    def open_in_explorer(self, path):
+        """いま使っているフォルダーを、エクスプローラーで開く。フォルダーでなくファイルが渡されたときは、そのファイルのあるフォルダーを開く
+        （画面から渡る文字列なので、存在するフォルダー／ファイルだけを扱う）。"""
+        if not (isinstance(path, str) and path.strip() and "\x00" not in path):
+            return {"error": "開くフォルダーがありません"}
+        p = os.path.normpath(path)
+        if os.path.isfile(p):
+            p = os.path.dirname(p)
+        if not os.path.isdir(p):
+            return {"error": "フォルダーが見つかりません: " + p}
+        try:
+            os.startfile(p)
+        except OSError as e:
+            return {"error": "開けません: " + str(e)}
+        return {"error": None}
+
     def open_exported_html(self, path):
         """いま書き出した HTML を、ふだん使っているブラウザーで開く（書き出したファイルだけ）。"""
         if not (isinstance(path, str) and os.path.normcase(os.path.abspath(path)) == getattr(self, "_exported_html", None)):

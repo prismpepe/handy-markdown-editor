@@ -65,6 +65,12 @@ def drive():
     wait("typeof tree !== 'undefined'")
     js("loadFolder(%s)" % json.dumps(tmp))
     wait("document.querySelectorAll('#list > div').length > 0")
+    # 「エクスプローラー」ボタン・Ctrl+Shift+E: いま使っているフォルダーを、エクスプローラーで開く（本物は開かず、渡す先だけを確かめる）
+    js("window.__ex = []; api.open_in_explorer = async p => { __ex.push(p); return { error: null }; }")
+    check("ツールバーに「エクスプローラー」のボタンがある", js("!!document.getElementById('bExplorer')"), True)
+    js("document.getElementById('bExplorer').click()"); time.sleep(.5)
+    js("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'E', ctrlKey: true, shiftKey: true, bubbles: true }))"); time.sleep(.5)
+    check("ボタンも Ctrl+Shift+E も、一覧のフォルダーを渡す", json.loads(js("JSON.stringify(__ex)")), [tmp, tmp])
     check("初めは、すべて閉じる。サブフォルダーが先、ファイルが後",
           rows(), ['▸A(4)', '▸D(1)', 'Z.md', 'top.md'])
     check("フォルダ行に、中のファイルの数（下の階層を含む）", js("document.querySelector('.dirrow[data-dir=\"A\"] .dcnt').textContent"), '4')

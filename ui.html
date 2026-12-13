@@ -495,6 +495,7 @@ select, input[type=number] { font: inherit; color: var(--fg); background: var(--
   <button id="bTemplate" title="テンプレートから、新しい文書を作る（欄を埋めると、変数のないふつうの Markdown ができる）">📋 テンプレート</button>
   <button id="bFolder" title="Ctrl+Shift+O">📁 フォルダーを開く</button>
   <button id="bOpen" title="Ctrl+O">📄 ファイルを開く</button>
+  <button id="bExplorer" title="いま使っているフォルダーを、エクスプローラーで開きます（Ctrl+Shift+E）">🗂</button>
   <span class="sep"></span>
   <button id="bSave" title="Ctrl+S">💾 保存</button>
   <button id="bSaveAs" title="Ctrl+Shift+S">名前を付けて保存</button>
@@ -3377,6 +3378,14 @@ window.addEventListener('resize', hideCtx);
 
 // ---- ボタン・入力
 $('bNew').onclick = newDoc; $('bFolder').onclick = chooseFolder; $('bOpen').onclick = chooseFile;
+// いま使っているフォルダー（一覧のフォルダー。無ければ、開いている文書のあるフォルダー）を、エクスプローラーで開く
+async function openInExplorer() {
+  const target = folder || (doc.path ? doc.path.substring(0, doc.path.lastIndexOf('\\')) : null);
+  if (!target) { showMsg('開くフォルダーがありません（先に「フォルダーを開く」か「ファイルを開く」で選んでください）'); return; }
+  const r = await api.open_in_explorer(target);
+  if (r && r.error) showMsg(r.error);
+}
+$('bExplorer').onclick = openInExplorer;
 /*DECK_UI_JS*/
 const DECK_HOST = {
   appName: 'Editor',
@@ -3455,6 +3464,7 @@ document.addEventListener('keydown', e => {
   else if (c && !e.shiftKey && k === 'n') { e.preventDefault(); newDoc(); }
   else if (c && e.shiftKey && k === 'n') { e.preventDefault(); openInNewWindow(null); }          // 新しいウィンドウ（空）
   else if (c && !e.shiftKey && k === 'o') { e.preventDefault(); chooseFile(); }
+  else if (c && e.shiftKey && k === 'e') { e.preventDefault(); openInExplorer(); }
   else if (c && e.shiftKey && k === 'o') { e.preventDefault(); chooseFolder(); }
   else if (c && k === '\\') { e.preventDefault(); toggleSide(); }
   else if (c && k === '1') { e.preventDefault(); setView('triple'); }

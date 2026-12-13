@@ -61,3 +61,18 @@ def test_write_text_atomic_roundtrip(tmp_path):
     p = str(tmp_path / "sub" / "t.txt")
     assert multiwin.write_text_atomic(p, "あ\r\nい\n") is True
     assert open(p, "rb").read() == "あ\r\nい\n".encode("utf-8")                    # 改行を変えない
+
+
+def test_open_in_explorer_opens_only_existing_folders(api, tmp_path, monkeypatch):
+    opened = []
+    monkeypatch.setattr(os, "startfile", lambda p: opened.append(p), raising=False)
+    sub = tmp_path / "文書"
+    sub.mkdir()
+    assert api.open_in_explorer(str(sub)) == {"error": None} and opened == [str(sub)]
+    f = sub / "a.md"
+    f.write_text("x", encoding="utf-8")
+    assert api.open_in_explorer(str(f)) == {"error": None} and opened[-1] == str(sub)      # ファイルなら、そのフォルダー
+    n = len(opened)
+    for bad in (None, 123, "", "   ", str(tmp_path / "無い"), "a\x00b"):
+        assert api.open_in_explorer(bad)["error"]
+    assert len(opened) == n                                                               # 存在しないものは、何も開かない
