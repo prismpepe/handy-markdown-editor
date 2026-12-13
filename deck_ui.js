@@ -212,7 +212,23 @@ async function startPresentation() {
       const notes = measured.concat(built.warnings);
       if (kind === 'html') { await deckSaveHtml(built, notes); return; }
       if (kind) { await deckSavePdf(built, kind, notes); return; }
-      const r = await api.deck_open(built.html, { screen: opts.screen, presenter: opts.presenter, title: opts.title, shot_dir: deckDirName(), shot_base: deckBaseName() });
+      // 前回の書き込み（フリーズ・異常終了のあと、またはうっかり閉じたあと）が残っていれば、復元するかを聞く
+      const where = { shot_dir: deckDirName(), shot_base: deckBaseName() };
+      let restore = false;
+      try {
+        const prior = await api.deck_autosave_check(Object.assign({ n: built.count }, where));
+        if (prior && prior.found) {
+          const what = '線 ' + prior.strokes + ' 本・吹き出し ' + prior.notes + ' 件';
+          const k = await ask('前回の書き込みを復元しますか', (prior.clean
+            ? '前回の発表（' + prior.saved + '）の終わりの書き込み（' + what + '）が残っています。'
+            : '前回の発表（' + prior.saved + '）は、正常に終わっていないようです。そのときの書き込み（' + what + '）が残っています。')
+            + (prior.slides_changed ? '\n\n※ そのあと、スライドの枚数が変わっています。位置がずれて見えるかもしれません。' : '')
+            + '\n\n復元しない場合は、この書き込みは捨てられます。',
+            [{ label: '復元して始める', primary: true }, { label: '復元せずに始める' }]);
+          restore = k === 0;
+        }
+      } catch (e) { /* 確認に失敗しても、発表は始める */ }
+      const r = await api.deck_open(built.html, Object.assign({ screen: opts.screen, presenter: opts.presenter, title: opts.title, slides: built.count, restore: restore }, where));
       if (r.error) { DECK_HOST.say(r.error); return; }
       if (notes.length) DECK_HOST.say('※ ' + notes.join(' ※ '));
       return;

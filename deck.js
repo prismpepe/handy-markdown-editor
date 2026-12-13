@@ -325,7 +325,7 @@
     } else if (m.o === 'u') { const a = marks[m.s]; if (a && a.length) { const x = a.pop(); delete byId[x.id]; } }
     else if (m.o === 'c') { (marks[m.s] || []).forEach(x => delete byId[x.id]); marks[m.s] = []; }
     else if (m.o === 'C') { marks = {}; byId = {}; }
-    renderInk();
+    renderInk(); dirty();
   }
   function flushOut() {
     outTimer = null;
@@ -361,6 +361,44 @@
   }
   const undoStroke = () => { const m = { o: 'u', s: idx }; applyMark(m); send({ mk: m }); };
   const clearInk = all => { const m = all ? { o: 'C' } : { o: 'c', s: idx }; applyMark(m); send({ mk: m }); toast(all ? 'すべてのスライドの書き込みを消しました' : 'このスライドの書き込みを消しました'); };
+
+  // ---- 自動保存。線と吹き出しの全体を、変えるたびに（1.5 秒おき、続けて変えていても 8 秒以内に）Python へ渡し、一時ファイルへ書いてもらう。
+  // フリーズや異常終了のあと、次に発表を始めるときに、復元できる。保存するのは聴衆の画面だけ（発表者ビューでの変更も、聴衆の画面へ届くため）
+  let saveTimer = null, saveFirst = 0;
+  function snapshot() {
+    const strokes = [], list = [];
+    Object.keys(marks).forEach(k => (marks[k] || []).forEach(st => strokes.push({ s: +k, id: st.id, t: st.t, c: st.c, w: st.w, p: st.p })));
+    Object.keys(notes).forEach(k => (notes[k] || []).forEach(n => list.push({ s: n.s, id: n.id, x: n.x, y: n.y, w: n.w, h: n.h, c: n.c, d: n.d, q: n.q, f: n.f || 26, t: n.t })));
+    return { strokes: strokes, notes: list };
+  }
+  function saveNow() {
+    saveTimer = null; saveFirst = 0;
+    const api = window.pywebview && window.pywebview.api;
+    if (role !== 'audience' || !api || !api.autosave) return;
+    try { api.autosave(JSON.stringify(snapshot())); } catch (e) { /* 保存できなくても、発表は続ける */ }
+  }
+  function dirty() {
+    if (role !== 'audience') return;
+    const now = Date.now(); if (!saveFirst) saveFirst = now;
+    clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, Math.max(0, Math.min(1500, saveFirst + 8000 - now)));
+  }
+  // 前回の書き込みを、いまの発表へ入れる（アプリの側が、画面が動き出してから呼ぶ）
+  function restoreState(s) {
+    if (!s) return;
+    let ns = 0, nn = 0;
+    (s.strokes || []).forEach(st => {
+      if (typeof st.s !== 'number' || st.s >= slides.length || byId[st.id]) return;
+      const o = { id: st.id, t: st.t, c: st.c, w: st.w, p: st.p.slice() };
+      (marks[st.s] = marks[st.s] || []).push(o); byId[o.id] = o; ns++;
+      strokeSeq = Math.max(strokeSeq, parseInt(st.id.slice(1), 10) || 0);
+    });
+    (s.notes || []).forEach(n => {
+      if (typeof n.s !== 'number' || n.s >= slides.length || noteById[n.id]) return;
+      applyNote(n); nn++; noteSeq = Math.max(noteSeq, parseInt(n.id.slice(2), 10) || 0);
+    });
+    renderInk(); renderNotes();
+    toast('前回の書き込みを復元しました（線 ' + ns + ' 本・吹き出し ' + nn + ' 件）', 4500);
+  }
 
   // ---- メモ書き（吹き出し）。T で、マウスのある位置に作り、そのまま打ち込む。聴衆の画面に載せるだけで、元の Markdown 文書には何も書かない。
   // 吹き出しは、不透明（下のスライドを隠す）。ドラッグで動かし、右下の角で大きさを変える（中の文字は、幅に合わせて折り返す）。ダブルクリックで書き直す。
@@ -484,6 +522,7 @@
     if (need > ta.clientHeight + 1) { const out = tipSide(n); n.h = clampN(Math.max(n.h, (need + 6) / H), 0.06, 1 - n.y); settleTip(n, out); }
   }
   function queueNote(id, patch) {
+    dirty();
     notePatch[id] = Object.assign(notePatch[id] || {}, patch);
     if (!noteTimer) noteTimer = setTimeout(flushNotes, 60);
   }
@@ -511,7 +550,7 @@
       const n = noteById[m.id]; if (!n) return;
       notes[n.s] = (notes[n.s] || []).filter(x => x !== n); delete noteById[n.id];
     }
-    renderNotes();
+    renderNotes(); dirty();
   }
   function newNote() {
     if (overviewOn || $('help').classList.contains('on')) return;
@@ -646,7 +685,8 @@
   // ---- 発表者ビュー（手元の画面）
   // 発表者ビューの下に出す、キー操作のメモ（キーは、この画面でも、聴衆の画面でも使える。L・Z は、マウスのある画面で働く）
   const PRESENTER_HINT = '<b>→</b>次　<b>←</b>前　<b>数字+Enter</b>そのスライドへ　<b>G</b>スライド一覧　<b>B</b>暗転　<b>W</b>白画面　<b>R</b>画面の比率　<b>F</b>全画面　<b>?</b>操作の一覧'
-    + '<br><b>L</b>レーザーポインター　<b>[</b><b>]</b>大きさ　<b>C</b>色　<b>M</b>ペンの種類　<b>ドラッグ</b>書き込み（Shift 直線・Ctrl 矢印）　<b>U</b>戻す　<b>E</b>消す　<b>T</b>メモ書き　<b>S</b>聴衆の画面を保存　<b>Shift+S</b>全スライドを PDF に保存'
+    + '<br><b>L</b>レーザーポインター　<b>[</b><b>]</b>大きさ　<b>C</b>色　<b>M</b>ペンの種類　<b>ドラッグ</b>書き込み（Shift 直線・Ctrl 矢印）　<b>U</b>戻す　<b>E</b>消す　<b>T</b>メモ書き'
+    + '<br><b>S</b>聴衆の画面を PNG に保存　<b>Shift+S</b>全スライドを書き込みごと PDF に保存'
     + '<br><b>Z</b>部分拡大（等倍から）　<b>ドラッグ</b>囲んだ範囲を拡大（L が切れているとき）　<b>ホイール</b>倍率　<b>黄色い枠の縁をドラッグ</b>拡大の位置を動かす'
     + '<br><span class="sub">L が入っていれば、Z との順序に関係なく、ドラッグは書き込み</span>';
   function renderModes() {
@@ -895,6 +935,7 @@
     state: () => ({ i: idx, n: slides.length, black: black, ratio: ratioKey, W: W, scale: scale, laser: laserOn, zoom: zoomOn, zk: zoomK, zc: [zc.u, zc.v], va: audAspect, draw: laserOn, tool: PEN_TOOLS[penTool][0], color: penColor, ink: (marks[idx] || []).length, inkAll: Object.values(marks).reduce((n, a) => n + a.length, 0), lz: laserUnits, lpx: parseFloat(($('laser') || { style: {} }).style.width) || 0, overview: overviewOn, role: role, t0: startTime }),
     next: next, prev: prev, goto: i => show(i), overflow: overflowList, shrunk: shrunkList, setRatio: setRatio, fitAll: fitAll, print: printDeck,
     preparePrint: preparePrint, endPrint: endPrint,
+    restoreState: restoreState,
     beginShot: () => { document.body.classList.add('shot'); }, endShot: () => { document.body.classList.remove('shot'); },
   };
 

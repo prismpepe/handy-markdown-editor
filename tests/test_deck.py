@@ -1,6 +1,7 @@
 """発表（スライドショー）: テーマ・モニターの選び方・ウィンドウの受け渡し（deck.py）と、発表用の書き方（mdext.py）。"""
 import json
 import os
+import time
 
 import deck
 import mdeditor as app
@@ -265,7 +266,7 @@ def test_PDFにする内容が正しくなければ_作らない(tmp_path):
 def test_橋渡しの属性は_JavaScriptに出ない():
     b = deck._Bridge(deck.DeckHost(lambda n: n), "audience")
     public = [n for n in dir(b) if not n.startswith("_")]
-    assert sorted(public) == ["capture_pdf", "capture_screen", "close_all", "has_presenter", "open_presenter", "sync", "toggle_fullscreen"]
+    assert sorted(public) == ["autosave", "capture_pdf", "capture_screen", "close_all", "has_presenter", "open_presenter", "sync", "toggle_fullscreen"]
 
 
 def test_部品の読み込み():
@@ -507,3 +508,89 @@ def test_書き込みつきPDFの名前は_重ならない(tmp_path):
 
 def test_書き込みつきPDFは_聴衆の画面が無ければ_エラーを返す():
     assert _host().capture_pdf({}) == {"error": "聴衆の画面が開いていません"}
+
+
+# ---- 自動保存と復元
+def _stroke(**kw):
+    return dict({"s": 0, "id": "a1", "t": "pen", "c": "#e5302a", "w": 5.0, "p": [[0.1, 0.1], [0.2, 0.2]]}, **kw)
+
+
+def _note(**kw):
+    return dict({"s": 0, "id": "an1", "x": 0.1, "y": 0.2, "w": 0.3, "h": 0.17, "c": 1, "d": "b", "q": [0.05, 0.2], "f": 26, "t": "メモ"}, **kw)
+
+
+def test_自動保存の内容は_1件ずつ検査し_おかしなものだけ捨てる():
+    snap = deck.clean_snapshot({"strokes": [_stroke(), _stroke(id="a2", c="red"), _stroke(id="a3", t="x"), _stroke(id="a4", p=[])],
+                                "notes": [_note(), _note(id="an2", w=0), _note(id="an3", t=5)]})
+    assert [s["id"] for s in snap["strokes"]] == ["a1"] and [n["id"] for n in snap["notes"]] == ["an1"]
+    assert snap["notes"][0]["q"] == [0.05, 0.2] and snap["notes"][0]["f"] == 26.0
+    assert deck.clean_snapshot("x") is None and deck.clean_snapshot({"strokes": 5, "notes": None}) == {"v": 1, "strokes": [], "notes": []}
+
+
+def test_自動保存の色は_画面の属性へ入るので_形式を確かめる():
+    bad = _stroke(c='#e5302a" onload="x')
+    assert deck.clean_snapshot({"strokes": [bad], "notes": []})["strokes"] == []
+
+
+def _autosave_host(tmp_path):
+    h = deck.DeckHost(lambda n: n, lambda: str(tmp_path))
+    h._opts = {"shot_dir": "F:\\docs", "shot_base": "理事会", "slides": 7}
+    h._windows = {"audience": object()}
+    return h
+
+
+def test_自動保存は_書いて_確認でき_空になれば消える(tmp_path):
+    import json as _json
+    h = _autosave_host(tmp_path)
+    assert h.autosave(_json.dumps({"strokes": [_stroke()], "notes": [_note()]})) == {"ok": True}
+    chk = h.autosave_check({"shot_dir": "F:\\docs", "shot_base": "理事会", "n": 7})
+    assert chk["found"] and chk["strokes"] == 1 and chk["notes"] == 1 and chk["clean"] is False and chk["slides_changed"] is False
+    assert h.autosave_check({"shot_dir": "F:\\docs", "shot_base": "理事会", "n": 9})["slides_changed"] is True
+    assert h.autosave_check({"shot_dir": "F:\\docs", "shot_base": "別の文書", "n": 7}) == {"found": False}      # 文書ごと
+    assert h.autosave(_json.dumps({"strokes": [], "notes": []})) == {"ok": True}
+    assert not os.path.exists(h.autosave_path())
+
+
+def test_自動保存は_発表が終わったあとや_壊れた入力では_書かない(tmp_path):
+    h = _autosave_host(tmp_path)
+    assert h.autosave("これは JSON ではない") == {"ok": False}
+    assert h.autosave('["x"]') == {"ok": False}
+    h._windows = {}
+    assert h.autosave('{"strokes": [], "notes": []}') == {"ok": False}
+
+
+def test_正常に終えた自動保存は_短い間だけ_異常終了のものは_長く残る(tmp_path):
+    import json as _json
+    h = _autosave_host(tmp_path)
+    h.autosave(_json.dumps({"strokes": [_stroke()], "notes": []}))
+    path = h.autosave_path()
+    h._finish_autosave()
+    assert _json.load(open(path, encoding="utf-8"))["clean"] is True
+    assert h.autosave_check({"shot_dir": "F:\\docs", "shot_base": "理事会", "n": 7})["clean"] is True
+    old = _json.load(open(path, encoding="utf-8"))
+    old["saved"] = time.time() - 3600                                  # 正常に終えて 1 時間: もう持ちかけない
+    _json.dump(old, open(path, "w", encoding="utf-8"))
+    assert h.autosave_check({"shot_dir": "F:\\docs", "shot_base": "理事会"}) == {"found": False} and not os.path.exists(path)
+    h.autosave(_json.dumps({"strokes": [_stroke()], "notes": []}))     # 異常終了（印なし）は、1 時間たっても残る
+    old = _json.load(open(path, encoding="utf-8")); old["saved"] = time.time() - 3600; _json.dump(old, open(path, "w", encoding="utf-8"))
+    assert h.autosave_check({"shot_dir": "F:\\docs", "shot_base": "理事会"})["found"] is True
+
+
+def test_壊れた自動保存は_消して_無いものとして扱う(tmp_path):
+    h = _autosave_host(tmp_path)
+    path = h.autosave_path()
+    os.makedirs(os.path.dirname(path))
+    open(path, "w", encoding="utf-8").write("{壊れている")
+    assert h.autosave_check({"shot_dir": "F:\\docs", "shot_base": "理事会"}) == {"found": False} and not os.path.exists(path)
+
+
+def test_古い自動保存は_発表を始めるときに片づける(tmp_path):
+    h = _autosave_host(tmp_path)
+    folder = tmp_path / "deck_autosave"
+    folder.mkdir()
+    old, fresh = folder / "old.json", folder / "fresh.json"
+    old.write_text("{}"); fresh.write_text("{}")
+    t = time.time() - 40 * 86400
+    os.utime(old, (t, t))
+    h._sweep_autosave()
+    assert not old.exists() and fresh.exists()

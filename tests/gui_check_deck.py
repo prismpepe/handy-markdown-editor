@@ -176,6 +176,24 @@ def wait_files(d, ext, n, timeout=20):
     return False
 
 
+def read_autosave(path):
+    try:
+        with open(path, encoding='utf-8') as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def wait_autosave(path, strokes_min, notes, timeout=15):
+    t = time.time()
+    while time.time() - t < timeout:
+        d = read_autosave(path)
+        if d and len(d.get('strokes', [])) >= strokes_min and len(d.get('notes', [])) == notes:
+            return d
+        time.sleep(.4)
+    return None
+
+
 def pngs(d):
     return sorted(f for f in os.listdir(d) if f.endswith('.png')) if os.path.isdir(d) else []
 
@@ -649,6 +667,11 @@ def _drive():
     check("PDF は 7 ページ（全スライド）で、名前は「書き込みつき_日時.pdf」", [data[:5], len(re.findall(rb'/Type\s*/Page(?![a-z])', data)), bool(re.match(r'^書き込みつき_\d{8}-\d{6}\.pdf$', pdfs[0]))], [b'%PDF-', 7, True])
     time.sleep(.5)
     check("保存したあと、画面は元に戻っている（聴衆の画面の印刷用ページは空・メモは残る）", [aud.evaluate_js("document.getElementById('printroot').children.length"), len(memos(aud))], [0, 1])
+    # 自動保存: 書き込み・吹き出しを変えると、一時ファイルに書かれる（フリーズ・異常終了のあと、復元するため）
+    apath = api._deck.autosave_path()
+    auto = wait_autosave(apath, 1, 1)
+    check("線と吹き出しが、自動で一時ファイルに書かれる（発表者ビューで書いたものも）", [auto is not None, bool(auto) and auto['clean'], bool(auto) and auto['notes'][0]['t'] == memos(aud)[0]['text']], [True, False, True])
+    auto_text = open(apath, encoding='utf-8').read() if auto else ''
     aud.evaluate_js("document.querySelector('.memo .mdel').dispatchEvent(new MouseEvent('click', {bubbles: true, button: 0}))"); time.sleep(.8)
     check("×で、メモが消える（両方の画面）", [len(memos(aud)), len(memos(pres)), st(aud)['i']], [0, 0, i_memo])
     key(aud, 't'); aud.evaluate_js("document.querySelector('.memo .medit').dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))"); time.sleep(.6)
@@ -788,6 +811,33 @@ def _drive():
     check("「タイマーを戻す」で、00:00 に戻る", pres.evaluate_js("document.getElementById('pelapsed').textContent"), '00:00')
     aud.destroy(); time.sleep(1.5)
     check("片方を閉じると、もう片方も閉じる", list(api._deck._windows), [])
+    # --- 復元: 異常終了を模して（正常に終わった印の無い自動保存を置いて）、次の発表で復元する
+    chk_clean = api.deck_autosave_check({'shot_dir': tmp, 'shot_base': 'deck', 'n': 7})
+    check("正常に終えたあとも、短い間は残る（うっかり閉じたときのため）。「正常に終えた」印が付く", [chk_clean.get('found'), chk_clean.get('clean')], [True, True]) if os.path.exists(apath) else check("（書き込みを全部消したので、自動保存は残らない）", os.path.exists(apath), False)
+    with open(apath, 'w', encoding='utf-8') as f:
+        f.write(auto_text)
+    chk = api.deck_autosave_check({'shot_dir': tmp, 'shot_base': 'deck', 'n': 7})
+    check("異常終了を模した自動保存が、見つかる（線・吹き出しの数と、正常に終わっていないこと）", [chk['found'], chk['strokes'] >= 1, chk['notes'], chk['clean']], [True, True, 1, False])
+    r = api.deck_open(html, {'screen': 0, 'presenter': True, 'fullscreen': False, 'title': '試験', 'shot_dir': tmp, 'shot_base': 'deck', 'restore': True})
+    wsr = api._deck._windows
+    wait("!!(window.Deck && window.Deck.state)", 25, wsr['audience']); wait("!!(window.Deck && window.Deck.state)", 25, wsr['presenter'])
+    okr = wait("document.querySelectorAll('.memo').length === 1", 25, wsr['audience']) and wait("document.querySelectorAll('.memo').length === 1", 25, wsr['presenter'])
+    ink_a = wsr['audience'].evaluate_js("document.getElementById('ink').querySelectorAll('polyline, line, circle').length")
+    ink_p = wsr['presenter'].evaluate_js("document.querySelector('svg.ink').querySelectorAll('polyline, line, circle').length")
+    check("復元すると、吹き出しと線が、両方の画面に戻る", [r['error'], okr, ink_a >= 1, ink_p >= 1, memos(wsr['audience'])[0]['text'] == json.loads(auto_text)['notes'][0]['t']], [None, True, True, True, True])
+    check("復元の知らせが出る", wait("document.getElementById('toast').textContent.includes('復元しました')", 5, wsr['audience']), True)
+    key(wsr['audience'], 't'); time.sleep(.6)
+    ids = [m['id'] for m in memos(wsr['audience'])]
+    check("復元したあとに作った吹き出しは、復元したものと名前（ID）が重ならない", [len(ids), len(set(ids))], [2, 2])
+    api._deck.close(); time.sleep(1)
+    with open(apath, 'w', encoding='utf-8') as f:
+        f.write(auto_text)
+    r = api.deck_open(html, {'screen': 0, 'presenter': False, 'fullscreen': False, 'title': '試験', 'shot_dir': tmp, 'shot_base': 'deck', 'restore': False})
+    wait("!!(window.Deck && window.Deck.state)", 25, api._deck._windows['audience']); time.sleep(1)
+    check("復元しないで始めると、前回の自動保存は捨てられ、書き込みは空で始まる", [os.path.exists(apath), api._deck._windows['audience'].evaluate_js("document.querySelectorAll('.memo').length")], [False, 0])
+    api._deck.close(); time.sleep(1)
+    if os.path.exists(apath):
+        os.remove(apath)                                   # 試験で作った自動保存を、利用者の設定フォルダーに残さない
 
     # --- 発表者ビューを、あとから開く（O）
     r = api.deck_open(html, {'screen': 0, 'presenter': False, 'fullscreen': False, 'title': '試験'})

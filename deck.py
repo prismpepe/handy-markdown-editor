@@ -288,6 +288,34 @@ def clean_note(m):
     return out
 
 
+SNAP_MAX_STROKES, SNAP_MAX_POINTS, SNAP_MAX_NOTES = 3000, 20000, 500          # 自動保存の上限（壊れたファイル・巨大なファイルで固まらないように）
+RESTORE_MAX_AGE_CRASH = 7 * 86400                                              # 異常終了のあと、復元を持ちかける期間（秒）
+RESTORE_MAX_AGE_CLEAN = 30 * 60                                                # 正常に終えたあと（うっかり Esc で閉じた場合）に、持ちかける期間
+
+
+def clean_snapshot(obj):
+    """自動保存の内容（線と吹き出しの全体）を検査して、安全な形にして返す。正しくなければ None。
+    {"strokes": [{s スライド・id・t・c・w・p}], "notes": [clean_note の 'n' の形]}。1 件ずつ検査し、おかしなものだけを捨てる
+    （色などは、そのまま画面の属性に入るので、形式を確かめる）。"""
+    if not isinstance(obj, dict):
+        return None
+    strokes, notes = [], []
+    for st in (obj.get("strokes") if isinstance(obj.get("strokes"), list) else [])[:SNAP_MAX_STROKES]:
+        if not (isinstance(st, dict) and _num(st.get("s"), 0, 9999) and isinstance(st.get("id"), str) and _MARK_ID.match(st["id"])
+                and st.get("t") in _MARK_TOOLS and isinstance(st.get("c"), str) and _COLOR.match(st["c"]) and _num(st.get("w"), 0.5, 200)):
+            continue
+        pts = st.get("p")
+        if not (isinstance(pts, list) and 1 <= len(pts) <= SNAP_MAX_POINTS
+                and all(isinstance(q, list) and len(q) == 2 and _num(q[0], -0.5, 1.5) and _num(q[1], -0.5, 1.5) for q in pts)):
+            continue
+        strokes.append({"s": int(st["s"]), "id": st["id"], "t": st["t"], "c": st["c"], "w": float(st["w"]), "p": [[float(q[0]), float(q[1])] for q in pts]})
+    for nt in (obj.get("notes") if isinstance(obj.get("notes"), list) else [])[:SNAP_MAX_NOTES]:
+        c = clean_note(dict(nt, o="n")) if isinstance(nt, dict) else None
+        if c is not None and "q" in c and "f" in c:
+            notes.append(c)
+    return {"v": 1, "strokes": strokes, "notes": notes}
+
+
 class _Bridge:
     """発表用のウィンドウの JavaScript から呼ぶもの。ウィンドウごとに 1 つ（役割: audience / presenter）。
 
@@ -303,6 +331,9 @@ class _Bridge:
 
     def capture_pdf(self, info):
         return self._host.capture_pdf(info)
+
+    def autosave(self, state_json):
+        return self._host.autosave(state_json)
 
     def has_presenter(self):
         """発表者ビューが開いているか（聴衆の画面が、1 画面か 2 画面かを知るため。1 画面なら、拡大の地図を、聴衆の画面に出す）。"""
@@ -339,6 +370,8 @@ class DeckHost:
         self._tmpdir = None                               # 発表の画面を、ファイルとして置く一時フォルダー
         self._error = None                                # 画面が読み込めなかったときの知らせ（1 度だけ渡す）
         self._lock = threading.RLock()
+        self._autosave_lock = threading.Lock()             # 自動保存の書き込みが、重ならないように
+        self._restore = None                               # 発表を始めるときに復元する、前回の書き込み（検査済み）
         self._shot_lock = threading.Lock()                 # 聴衆の画面の保存（S キー）が、重ならないように
 
     # ---- 部品
@@ -381,6 +414,7 @@ class DeckHost:
         return path
 
     def _cleanup(self):
+        self._finish_autosave()                           # 正常に終わった印を付ける（異常終了のときは、ここへ来ない）
         with self._lock:
             d, self._tmpdir = self._tmpdir, None
         if d:
@@ -438,6 +472,15 @@ class DeckHost:
                 return {"error": "発表は、すでに始まっています。終えてから（Esc で閉じてから）、もう一度押してください"}
             self._html = html
             self._opts = dict(opts)
+            self._sweep_autosave()
+            snap = self._load_autosave(self._opts) if opts.get("restore") is True else None
+            if snap is None:                                       # 復元しないとき（断った・無かった）は、前回の自動保存を捨てて、新しく始める
+                p = self.autosave_path()
+                if p and os.path.exists(p):
+                    try:
+                        os.remove(p)
+                    except OSError:
+                        pass
             self._t0 = int(time.time() * 1000)
             title = str(opts.get("title") or "発表")[:120]
             d = default_screens()
@@ -448,6 +491,8 @@ class DeckHost:
             self._make("audience", title, self._screen(aud), opts.get("fullscreen", True) is not False)       # 試験では、全画面にしない
             if opts.get("presenter"):
                 self._make("presenter", title + "（発表者ビュー）", self._screen(pres_screen), False)
+        if snap is not None:
+            self._restore_when_ready(snap)
         return {"error": None, "windows": sorted(self._windows)}
 
     # ---- 聴衆の画面の保存（S キー）。書き込み・拡大を含めて、聴衆に見えているままを PNG にする
@@ -481,6 +526,135 @@ class DeckHost:
             path = os.path.join(folder, "書き込みつき_%s_%d.pdf" % (stamp, k))
             k += 1
         return path
+
+    # ---- 自動保存と復元。発表中の書き込み・吹き出しを、変えるたびに（まとめて）一時ファイルへ書き、フリーズや異常終了のあと、次に始めるときに復元できるようにする
+    def autosave_path(self, opts=None):
+        """自動保存のファイル。文書ごと（文書のフォルダーと名前）に 1 つ。文書が無いときは、1 つだけ。"""
+        opts = self._opts if opts is None else opts
+        d = self._user_dir()
+        if not d:
+            return None
+        import hashlib
+        key = hashlib.sha1(("%s\\%s" % (opts.get("shot_dir") or "", opts.get("shot_base") or "")).encode("utf-8", "replace")).hexdigest()[:16]
+        return os.path.join(d, "deck_autosave", key + ".json")
+
+    def autosave(self, state_json):
+        """発表の画面から届いた、線と吹き出しの全体を書く。空になったら、ファイルを消す。"""
+        path = self.autosave_path()
+        if path is None or not self._windows or not isinstance(state_json, str) or len(state_json) > 12_000_000:
+            return {"ok": False}
+        try:
+            snap = clean_snapshot(json.loads(state_json))
+        except ValueError:
+            return {"ok": False}
+        if snap is None:
+            return {"ok": False}
+        with self._autosave_lock:
+            try:
+                if not snap["strokes"] and not snap["notes"]:
+                    if os.path.exists(path):
+                        os.remove(path)
+                    return {"ok": True}
+                snap.update(saved=time.time(), clean=False, slides=int(self._opts.get("slides") or 0))
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                tmp = path + ".tmp"
+                with open(tmp, "w", encoding="utf-8") as f:
+                    json.dump(snap, f, ensure_ascii=False)
+                os.replace(tmp, path)
+            except OSError:
+                return {"ok": False}
+        return {"ok": True}
+
+    def _sweep_autosave(self):
+        """30 日より古い自動保存（もう開かれない文書のもの）を、片づける。"""
+        d = self._user_dir()
+        folder = os.path.join(d, "deck_autosave") if d else None
+        if not folder or not os.path.isdir(folder):
+            return
+        now = time.time()
+        for name in os.listdir(folder):
+            p = os.path.join(folder, name)
+            try:
+                if name.endswith((".json", ".tmp")) and now - os.path.getmtime(p) > 30 * 86400:
+                    os.remove(p)
+            except OSError:
+                pass
+
+    def _finish_autosave(self):
+        """発表を終えたとき、自動保存に「正常に終わった」印を付ける（うっかり閉じたときに、すぐ戻せるように、少しの間は残す）。"""
+        path = self.autosave_path()
+        if path is None or not os.path.exists(path):
+            return
+        with self._autosave_lock:
+            try:
+                with open(path, encoding="utf-8") as f:
+                    snap = json.load(f)
+                snap["clean"], snap["saved"] = True, time.time()
+                with open(path + ".tmp", "w", encoding="utf-8") as f:
+                    json.dump(snap, f, ensure_ascii=False)
+                os.replace(path + ".tmp", path)
+            except (OSError, ValueError):
+                pass
+
+    def _load_autosave(self, opts):
+        """自動保存を読む。古すぎる・壊れている・空のものは、消して None。"""
+        path = self.autosave_path(opts)
+        if path is None or not os.path.exists(path):
+            return None
+        try:
+            with open(path, encoding="utf-8") as f:
+                raw = json.load(f)
+            snap = clean_snapshot(raw)
+            age = time.time() - float(raw.get("saved") or 0)
+            clean = bool(raw.get("clean"))
+            if snap is None or not (snap["strokes"] or snap["notes"]) or age > (RESTORE_MAX_AGE_CLEAN if clean else RESTORE_MAX_AGE_CRASH):
+                os.remove(path)
+                return None
+            snap.update(saved=float(raw.get("saved") or 0), clean=clean, slides=int(raw.get("slides") or 0))
+            return snap
+        except (OSError, ValueError, TypeError):
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+            return None
+
+    def autosave_check(self, opts):
+        """前回の書き込みが残っているか。{found, saved（日時の文字）, strokes, notes, clean（正常に終えたか）, slides_changed}。"""
+        if not isinstance(opts, dict):
+            return {"found": False}
+        snap = self._load_autosave(opts)
+        if snap is None:
+            return {"found": False}
+        n = opts.get("n")
+        return {"found": True, "saved": time.strftime("%m/%d %H:%M", time.localtime(snap["saved"])), "strokes": len(snap["strokes"]),
+                "notes": len(snap["notes"]), "clean": snap["clean"],
+                "slides_changed": isinstance(n, int) and not isinstance(n, bool) and snap["slides"] > 0 and snap["slides"] != n}
+
+    def _restore_when_ready(self, snap):
+        """画面が動き出したら、前回の書き込みを、開いている窓のすべてへ入れる。"""
+        def run():
+            text = json.dumps({"strokes": snap["strokes"], "notes": snap["notes"]})
+            done = set()
+            deadline = time.time() + 40
+            while time.time() < deadline:
+                with self._lock:
+                    ws = dict(self._windows)
+                if not ws:
+                    return
+                for role, w in ws.items():
+                    if role in done:
+                        continue
+                    try:
+                        if w.evaluate_js("!!(window.Deck && window.Deck.restoreState)"):
+                            w.evaluate_js("Deck.restoreState(%s)" % text)
+                            done.add(role)
+                    except Exception:
+                        pass
+                if done >= set(ws):
+                    return
+                time.sleep(0.3)
+        threading.Thread(target=run, daemon=True).start()
 
     def capture_pdf(self, info):
         """いまの書き込み・吹き出しを載せた、全スライドの PDF を、画像と同じフォルダーへ保存する。聴衆の画面の印刷用ページを組んで、WebView2 の PDF 出力で書く。"""

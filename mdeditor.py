@@ -328,6 +328,9 @@ class Api:
     def deck_open(self, html, opts):
         return self._deck.open(html, opts)
 
+    def deck_autosave_check(self, opts):
+        return self._deck.autosave_check(opts)
+
     def deck_export_pdf(self, html, mode, path):
         return self._deck.export_pdf(html, mode, path)
 
