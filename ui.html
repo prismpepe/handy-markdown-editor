@@ -61,9 +61,12 @@ select, input[type=number] { font: inherit; color: var(--fg); background: var(--
 
 #msg { color: var(--danger); padding: 6px 12px; border-bottom: 1px solid var(--border); }
 #body { flex: 1; min-height: 0; display: flex; }
-#side { width: 260px; min-width: 160px; background: var(--side);
+#side { width: 320px; min-width: 200px; background: var(--side);
   border-right: 1px solid var(--border); display: flex; flex-direction: column; }
 #side.hidden { display: none; }
+#side.hidden + #sideSplit { display: none; }
+#sideSplit { flex: 0 0 5px; margin-left: -3px; z-index: 2; cursor: col-resize; background: transparent; }
+#sideSplit:hover, #sideSplit.drag { background: var(--accent); }
 #side h2 { margin: 0; padding: 8px 10px 0; font-size: 12px; color: var(--muted); font-weight: 600; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; }
 #bExplorer { font-size: 11px; padding: 0 6px; font-weight: 400; }
 #folder { padding: 4px 10px 6px; color: var(--muted); font-size: 12px; word-break: break-all;
@@ -528,6 +531,7 @@ select, input[type=number] { font: inherit; color: var(--fg); background: var(--
     <div id="count"></div>
     <div id="list"></div>
   </aside>
+  <div id="sideSplit" title="ドラッグで一覧の幅を変えます（ダブルクリックで元の幅）"></div>
   <div id="main">
     <div id="top"><span id="navbtns"><button id="btnBack" title="戻る (Alt+Shift+←)" disabled>◀</button><button id="btnFwd" title="進む (Alt+Shift+→)" disabled>▶</button></span><span id="title">無題</span></div>
     <div id="panes">
@@ -3329,6 +3333,7 @@ window.addEventListener('pywebviewready', async () => {
   }
   applyFonts();
   if (prefs.zoom) setZoom(prefs.zoom.value);
+  if (prefs.side_width) setSideWidth(prefs.side_width);
   if (prefs.layout_v !== 2) {          // 旧版: 「2画面」は編集とプレビュー、一覧は別のボタンで隠していた
     const old = prefs.view || 'split';
     prefs.view = old === 'split' ? (prefs.side_hidden ? 'split' : 'triple') : old;
@@ -3442,6 +3447,31 @@ $('preview').addEventListener('click', async e => {
     };
     document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
   });
+})();
+
+// 左の一覧の幅: 境界線をドラッグして変える（ダブルクリックで、既定の幅へ戻す）。幅は設定に覚える
+const SIDE_DEFAULT = 320;
+function setSideWidth(px) {
+  const side = $('side'), k = parseFloat(side.style.zoom) || 1;       // 表示倍率（zoom）がかかっていても、見える幅で測る
+  const total = $('body').getBoundingClientRect().width;
+  const lo = (parseFloat(getComputedStyle(side).minWidth) || 160) * k;        // 一覧の最小幅（見える幅）
+  const w = Math.max(lo, Math.min(px, Math.max(lo, total - 360)));      // 本文に、少なくとも 360px は残す
+  side.style.width = (w / k) + 'px';
+  return Math.round(w / k);
+}
+(function () {
+  const split = $('sideSplit');
+  split.addEventListener('mousedown', e => {
+    e.preventDefault(); split.classList.add('drag');
+    const left = $('side').getBoundingClientRect().left; let last = null;
+    const move = ev => { last = setSideWidth(ev.clientX - left); };
+    const up = () => {
+      split.classList.remove('drag'); document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up);
+      if (last !== null) { prefs.side_width = last; api.set_prefs({ side_width: last }); }
+    };
+    document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
+  });
+  split.addEventListener('dblclick', () => { $('side').style.width = ''; delete prefs.side_width; api.set_prefs({ side_width: 0 }); });
 })();
 
 let resizeTimer = null;

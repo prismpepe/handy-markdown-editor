@@ -177,11 +177,17 @@ def clean_deck(value):
 MERMAID_MODES = ("auto", "11", "12")
 
 
+SIDE_WIDTH_RANGE = (160, 1200)                 # 左の一覧の幅(px)。境界線のドラッグで変えた幅（0 は、既定の幅）
+
+
 def clean_prefs(patch):
     """画面から受け取った設定のうち、正しいものだけを返す（書き込んでよい項目に限る）。"""
     out = {}
     if not isinstance(patch, dict):
         return out
+    w = patch.get("side_width")
+    if not isinstance(w, bool) and isinstance(w, (int, float)) and w == w and (w == 0 or SIDE_WIDTH_RANGE[0] <= w <= SIDE_WIDTH_RANGE[1]):    # 0 は「既定の幅へ戻す」
+        out["side_width"] = int(round(w))
     if "fonts" in patch:
         out["fonts"] = clean_fonts(patch["fonts"])
     if "zoom" in patch:

@@ -71,6 +71,37 @@ def drive():
     js("document.getElementById('bExplorer').click()"); time.sleep(.5)
     js("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'E', ctrlKey: true, shiftKey: true, bubbles: true }))"); time.sleep(.5)
     check("ボタンも Ctrl+Shift+E も、一覧のフォルダーを渡す", json.loads(js("JSON.stringify(__ex)")), [tmp, tmp])
+    # 境界線のドラッグで、一覧の幅を変える（Editor と Viewer で既定の幅が違うので、どちらも変えられる）
+    def side_w():
+        return js("Math.round(document.getElementById('side').getBoundingClientRect().width)")
+    def saved_w():
+        js("window.__sw = 'wait'; api.get_prefs().then(v => { window.__sw = v.side_width === undefined ? null : v.side_width; })")
+        wait("window.__sw !== 'wait'")
+        return js("window.__sw")
+    DRAG_JS = """(() => { const s = document.getElementById('sideSplit'), r = s.getBoundingClientRect();
+        s.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: r.left + 2, clientY: r.top + 20 }));
+        document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: __X__, clientY: r.top + 20 }));
+        document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })); })()"""
+    def drag_to(x):
+        js(DRAG_JS.replace('__X__', str(x)))
+        time.sleep(.4)
+    check("既定の一覧の幅（Viewer と同じ 320px）", side_w(), 320)          
+    check("境界線がある（一覧と本文のあいだ）", js("document.getElementById('side').nextElementSibling.id"), 'sideSplit')
+    drag_to(500)
+    check("境界線をドラッグすると、一覧の幅が変わる", abs(side_w() - 500) <= 2, True)
+    drag_to(20)
+    check("狭くしすぎない（一覧の最小幅まで）", side_w(), js("parseInt(getComputedStyle(document.getElementById('side')).minWidth)"))
+    drag_to(5000)
+    check("広くしすぎない（本文に 360px は残す）", js("document.getElementById('main').getBoundingClientRect().width") >= 355, True)
+    drag_to(420)
+    time.sleep(.5)
+    check("ドラッグした幅が、設定に保存される", saved_w() in (419, 420, 421, 422), True)
+    js("setZoom(1.25)"); time.sleep(.5); drag_to(480)
+    check("表示倍率（1.25）がかかっていても、ドラッグした位置に境界線が来る", abs(side_w() - 480) <= 3, True)
+    js("setZoom(1)"); time.sleep(.3)
+    js("document.getElementById('sideSplit').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))"); time.sleep(.5)
+    check("ダブルクリックで、既定の幅へ戻る", side_w(), 320)
+    check("戻した幅が設定にも反映される（0 = 既定）", saved_w() in (0, None), True)
     check("初めは、すべて閉じる。サブフォルダーが先、ファイルが後",
           rows(), ['▸A(4)', '▸D(1)', 'Z.md', 'top.md'])
     check("フォルダ行に、中のファイルの数（下の階層を含む）", js("document.querySelector('.dirrow[data-dir=\"A\"] .dcnt').textContent"), '4')
