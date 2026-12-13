@@ -138,3 +138,6 @@ body.presenter #screen { display: none !important; }              /* 暗転は�
 .memo .mdir-l { top: 70%; left: -42px; } .memo .mdir-r { top: 70%; right: -42px; }
 .memo .mtip { display: none; position: absolute; width: 24px; height: 24px; box-sizing: border-box; border-radius: 50%; background: #1f6feb; border: 3px solid #fff; box-shadow: 0 1px 5px rgba(0, 0, 0, .5); cursor: crosshair; }
 .memo.sel .mtip { display: block; }
+.memo .mfs { display: none; position: absolute; right: -50px; width: 40px; height: 26px; border-radius: 13px; background: #fff; color: #1f2328; border: 2px solid #8c959f; font: 700 13px/22px sans-serif; text-align: center; cursor: pointer; box-sizing: border-box; }
+.memo .mfs-p { top: 20px; } .memo .mfs-m { top: 52px; }
+.memo.sel .mfs { display: block; }

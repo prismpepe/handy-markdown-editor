@@ -366,6 +366,9 @@
   // 吹き出しは、不透明（下のスライドを隠す）。ドラッグで動かし、右下の角で大きさを変える（中の文字は、幅に合わせて折り返す）。ダブルクリックで書き直す。
   // 位置と大きさは、スライド上の 0〜1 の比率で持ち、両方の画面で同じに描く。書き込みと同じく、スライドごとに、この発表の間だけ覚える（保存しない）
   const NOTE_FILL = '#fffdf2';                                                          // 吹き出しの地の色
+  const NOTE_FONTS = [16, 20, 26, 32, 40, 48, 60, 72, 96];                              // 文字の大きさ（スライドの座標での px）。26 が既定。A−・A＋、選んでいるときの [ ] で 1 段ずつ変える
+  let noteFont = 26;                                                                      // 新しく作る吹き出しの文字の大きさ（最後に変えた大きさを引き継ぐ）
+  const validFont = f => typeof f === 'number' && isFinite(f) && f >= 8 && f <= 200 ? f : null;
   const NOTE_DIRS = [['t', '▲', '上'], ['l', '◀', '左'], ['r', '▶', '右'], ['b', '▼', '下']];      // 吹き出し口を出す辺の、早見のボタン（t 上・b 下・l 左・r 右）
   // 吹き出し口（しっぽ）の先端は、吹き出しの左上からの差（q = [横, 縦]。スライドの幅・高さに対する比率）で持つ。吹き出しを動かすと、先端も一緒に動く。
   // 先端が枠の外にあるとき、その向きの辺に、先端へ向かって細くなる三角を描く（先端が枠の中なら、吹き出し口は描かない）
@@ -424,6 +427,7 @@
     el.innerHTML = '<div class="mtext"></div><textarea class="medit" spellcheck="false"></textarea>'
       + '<svg class="mtail"></svg>'
       + '<div class="mgrip" title="ドラッグで大きさを変える"></div><div class="mdel" title="このメモを消す">×</div><div class="mtip" title="ドラッグで、吹き出し口の先端を動かす"></div>'
+      + '<div class="mfs mfs-p" data-fs="1" title="文字を大きくする（[ ] でも変えられます）">A＋</div><div class="mfs mfs-m" data-fs="-1" title="文字を小さくする">A−</div>'
       + NOTE_DIRS.map(d => '<div class="mdir mdir-' + d[0] + '" data-dir="' + d[0] + '" title="吹き出し口を' + d[2] + 'に出す">' + d[1] + '</div>').join('');
     const ta = el.querySelector('.medit');
     el.addEventListener('mousedown', e => noteDown(e, n.id));
@@ -431,6 +435,7 @@
       e.stopPropagation();
       if (e.target.classList.contains('mdel')) deleteNote(n.id);
       else if (e.target.dataset && e.target.dataset.dir) setNoteDir(n.id, e.target.dataset.dir);
+      else if (e.target.dataset && e.target.dataset.fs) changeFont(n.id, parseInt(e.target.dataset.fs, 10));
     });
     el.addEventListener('dblclick', e => { e.stopPropagation(); if (!e.target.classList.contains('mdel')) startEdit(n.id); });
     el.addEventListener('contextmenu', e => { e.preventDefault(); e.stopPropagation(); });           // メモの上の右クリックでは、スライドを戻さない
@@ -451,7 +456,7 @@
   function paintNote(el, n) {
     const s = el.style;
     s.left = (n.x * W) + 'px'; s.top = (n.y * H) + 'px'; s.width = (n.w * W) + 'px'; s.height = (n.h * H) + 'px';
-    s.setProperty('--mc', PEN_COLORS[n.c] ? PEN_COLORS[n.c][1] : PEN_COLORS[0][1]); s.setProperty('--mf', NOTE_FILL);
+    s.setProperty('--mc', PEN_COLORS[n.c] ? PEN_COLORS[n.c][1] : PEN_COLORS[0][1]); s.setProperty('--mf', NOTE_FILL); s.fontSize = (n.f || 26) + 'px';
     el.classList.toggle('sel', selNote === n.id); el.classList.toggle('editing', editNote === n.id);
     const bx = n.w * W, by = n.h * H, key = [bx, by, n.q[0] * W, n.q[1] * H].map(v => v.toFixed(1)).join();
     if (el.dataset.tail !== key) {                                                             // 大きさ・先端が変わったときだけ、吹き出し口を描き直す
@@ -492,7 +497,7 @@
     if (!m || typeof m.id !== 'string') return;
     if (m.o === 'n') {
       if (noteById[m.id]) return;
-      const n = { id: m.id, s: m.s, x: m.x, y: m.y, w: m.w, h: m.h, c: m.c, d: 'tblr'.indexOf(m.d) >= 0 && m.d ? m.d : 'b', t: String(m.t || '') };
+      const n = { id: m.id, s: m.s, x: m.x, y: m.y, w: m.w, h: m.h, c: m.c, d: 'tblr'.indexOf(m.d) >= 0 && m.d ? m.d : 'b', t: String(m.t || ''), f: validFont(m.f) || 26 };
       n.q = validTip(m.q) || defaultTip(n, n.d);
       (notes[n.s] = notes[n.s] || []).push(n); noteById[n.id] = n;
     } else if (m.o === 'm') {
@@ -501,6 +506,7 @@
       if (typeof m.t === 'string') n.t = m.t;
       if (typeof m.d === 'string' && m.d.length === 1 && 'tblr'.indexOf(m.d) >= 0) n.d = m.d;
       if (validTip(m.q)) n.q = m.q.slice();
+      if (validFont(m.f)) n.f = m.f;
     } else if (m.o === 'd') {
       const n = noteById[m.id]; if (!n) return;
       notes[n.s] = (notes[n.s] || []).filter(x => x !== n); delete noteById[n.id];
@@ -513,7 +519,7 @@
     const w = 0.3, h = 0.17;
     let p = slidePoint(ptr.x, ptr.y);
     if (p[0] < 0 || p[0] > 1 || p[1] < 0 || p[1] > 1) p = [0.5, 0.45];                     // マウスがスライドの外（まだ動かしていない・黒い余白）のときは、中央
-    const m = { o: 'n', s: idx, id: idPrefix + 'n' + (++noteSeq), x: clampN(p[0] - w / 2, 0, 1 - w), y: clampN(p[1] - h / 2, 0, 1 - h - 0.035), w: w, h: h, c: penColor, d: 'b', t: '' };
+    const m = { o: 'n', s: idx, id: idPrefix + 'n' + (++noteSeq), x: clampN(p[0] - w / 2, 0, 1 - w), y: clampN(p[1] - h / 2, 0, 1 - h - 0.035), w: w, h: h, c: penColor, d: 'b', f: noteFont, t: '' };
     m.q = defaultTip(m, 'b');
     applyNote(m); send({ nt: m }); startEdit(m.id);
   }
@@ -545,7 +551,7 @@
     if (e.button !== 0) return;
     e.stopPropagation();                                                                   // 下のスライドへの操作（書き込み・拡大の囲み・クリックで次へ）にしない
     if (e.target.classList.contains('medit')) return;                                      // 打ち込み中の欄では、カーソルの移動・範囲選択に任せる
-    if (e.target.classList.contains('mdel') || (e.target.dataset && e.target.dataset.dir)) return;
+    if (e.target.classList.contains('mdel') || (e.target.dataset && (e.target.dataset.dir || e.target.dataset.fs))) return;
     if (editNote === id) endEdit();
     const n = noteById[id]; if (!n) return;
     selectNote(id);
@@ -571,6 +577,18 @@
     if (x0 > x1) { x0 = 0; x1 = Math.max(0, 1 - n.w); }
     if (y0 > y1) { y0 = 0; y1 = Math.max(0, 1 - n.h); }
     n.x = clampN(x, x0, x1); n.y = clampN(y, y0, y1);
+  }
+  // 文字の大きさを、1 段ずつ変える。大きくして枠に収まらなくなったら、高さを足す（小さくしても、枠は縮めない）
+  function changeFont(id, dir) {
+    const n = noteById[id]; if (!n) return;
+    const cur = n.f || 26;
+    const next = dir > 0 ? NOTE_FONTS.find(v => v > cur) : NOTE_FONTS.slice().reverse().find(v => v < cur);
+    if (!next) { toast(dir > 0 ? 'これより大きくできません' : 'これより小さくできません'); return; }
+    n.f = next; noteFont = next; renderNotes();
+    const el = noteEl(id), tx = el && el.querySelector('.mtext');
+    if (tx) { growNote(n, tx); renderNotes(); }
+    queueNote(id, { f: n.f, h: n.h, q: n.q });
+    toast('メモの文字: ' + next + ' px');
   }
   function setNoteDir(id, side) {                                                      // 早見のボタン: その辺へ、既定の長さで吹き出し口を出す（先端は、そのあと動かせる）
     const n = noteById[id]; if (!n || 'tblr'.indexOf(side) < 0) return;
@@ -690,7 +708,7 @@
   // 撮る間だけ、レーザーの点・案内・地図・枠を隠す（聴衆に見えない補助表示は、写さない）
   let shotBusy = false;
   const shotStyle = document.createElement('style');
-  shotStyle.textContent = 'body.shot #laser, body.shot #toast, body.shot #hud, body.shot #zmap, body.shot #zframe, body.shot #zsel, body.shot #help, body.shot #diag, body.shot .memo .mgrip, body.shot .memo .mdel, body.shot .memo .mdir, body.shot .memo .mtip { visibility: hidden !important; } body.shot .memo.sel { outline: none !important; }';
+  shotStyle.textContent = 'body.shot #laser, body.shot #toast, body.shot #hud, body.shot #zmap, body.shot #zframe, body.shot #zsel, body.shot #help, body.shot #diag, body.shot .memo .mgrip, body.shot .memo .mdel, body.shot .memo .mdir, body.shot .memo .mtip, body.shot .memo .mfs { visibility: hidden !important; } body.shot .memo.sel { outline: none !important; }';
   document.head.appendChild(shotStyle);
   async function saveShot() {
     const api = window.pywebview && window.pywebview.api;
@@ -749,7 +767,7 @@
   // ---- 操作
   const HELP = [['→ ↓ Space Enter', '次のスライド'], ['← ↑ BackSpace', '前のスライド'], ['Home / End', '最初 / 最後'], ['数字 + Enter', 'そのスライドへ'],
     ['G / Tab', 'スライド一覧'], ['B / W', '暗転 / 白画面'], ['L', 'レーザーポインターの入切（入れている間、ドラッグで書き込める）'], ['[ / ]', 'ポインター・ペンの大きさ（小さく / 大きく）'], ['C', 'ペンの色'], ['M', 'ペンの種類（ペン・マーカー・直線・矢印）'],
-    ['ドラッグ', '書き込み（Shift: 直線、Ctrl: 矢印）'], ['U / E / Shift+E', '1 本戻す / このスライドを消す / すべて消す'], ['T', 'メモ書き（吹き出し）を、マウスの位置に作る。ドラッグで動かし、右下の角で大きさを変え、周りの ▲▼◀▶ で吹き出し口の向きを変える。ダブルクリックで書き直す。Delete で消す（Esc で打ち込みを終える）'], ['Z', '部分拡大（入れた直後は等倍。L が切れているとき、ドラッグした範囲を拡大。ホイールで倍率 1〜5 倍。拡大中は、枠（発表者ビュー）または右下の地図（1 画面）の縁をドラッグして、位置を動かす）'],
+    ['ドラッグ', '書き込み（Shift: 直線、Ctrl: 矢印）'], ['U / E / Shift+E', '1 本戻す / このスライドを消す / すべて消す'], ['T', 'メモ書き（吹き出し）を、マウスの位置に作る。ドラッグで動かし、右下の角で大きさを変え、青い丸で吹き出し口の先端を動かし、A−／A＋（選んでいるときの [ ] も）で文字の大きさを変える。ダブルクリックで書き直す。Delete で消す（Esc で打ち込みを終える）'], ['Z', '部分拡大（入れた直後は等倍。L が切れているとき、ドラッグした範囲を拡大。ホイールで倍率 1〜5 倍。拡大中は、枠（発表者ビュー）または右下の地図（1 画面）の縁をドラッグして、位置を動かす）'],
     ['R', '画面の比率を切り替える'], ['F', '全画面の入切'], ['O', '発表者ビューを開く'], ['S', '聴衆の画面を、書き込みごと PNG に保存'], ['P / Shift+P', '印刷 / ノート付きの配布資料'], ['Esc', '閉じる'], ['?', 'この説明']];
   function toggleHelp() {
     const h = $('help'); if (!h.firstChild) h.innerHTML = '<div>' + HELP.map(r => '<div><b>' + r[0] + '</b>' + r[1] + '</div>').join('') + '</div>';
@@ -803,8 +821,8 @@
     else if (k === 'u' || k === 'U') undoStroke();
     else if (k === 'e') clearInk(false);
     else if (k === 'E') clearInk(true);
-    else if (k === '[') setLaser(-1);
-    else if (k === ']') setLaser(1);
+    else if (k === '[') { if (selNote) changeFont(selNote, -1); else setLaser(-1); }
+    else if (k === ']') { if (selNote) changeFont(selNote, 1); else setLaser(1); }
     else if (k === 'f' || k === 'F') toggleFullscreen();
     else if (k === 'o' || k === 'O') { if (role === 'audience' && window.pywebview && window.pywebview.api && window.pywebview.api.open_presenter) window.pywebview.api.open_presenter(); }
     else if (k === 's' || k === 'S') saveShot();
