@@ -262,7 +262,7 @@ def drive():
 def _drive():
     time.sleep(8)
     js("%s(%s)" % (OPEN, json.dumps(DOC)))
-    check("文書が開いて、描かれる", wait("document.querySelector('#content .deck-columns') !== null && document.querySelector('#content .katex') !== null"), True)
+    check("文書が開いて、描かれる", wait("document.querySelector('#preview .deck-columns') !== null && document.querySelector('#preview .katex') !== null"), True)
     time.sleep(.8)
 
     # --- 組み立て
@@ -395,6 +395,14 @@ def _drive():
     cover = json.loads(d.evaluate_js("JSON.stringify((() => { const s = document.querySelector('.slide.sd-lead'); return [getComputedStyle(s).backgroundColor, getComputedStyle(s.querySelector('.md-body')).color, getComputedStyle(s.querySelector('h1')).color]; })())"))
     check("見本のテーマ: 表紙の背景と、文字・見出しの色が違う（空白に見えない）", [cover[0] != cover[1], cover[0] != cover[2]], [True, True])
     check("見本のテーマ: 表紙の背景は、見出しの色（アクセント）そのものではなく、濃い色", cover[0], "rgb(180, 84, 26)")
+    d.destroy(); dwin.clear()
+
+    # --- 編集中の位置から始める
+    js("cm.setCursor({line: 20, ch: 0})")
+    html, info = build(from_cursor=True)
+    check("編集中の位置のスライドから始める（20 行目は 3 枚目の途中）", info['start'], 2)
+    d, ok = open_deck(html); time.sleep(1)
+    check("その位置で開く", st(d)['i'], 2)
     d.destroy(); dwin.clear()
 
     # --- 書き込み（マーキング）
@@ -865,6 +873,8 @@ def _drive():
     time.sleep(1)
 
     print("RESULT", sum(results), "/", len(results), flush=True)
+    api._dirty = False
+    api._closing = True
     os._exit(0)
 
 
