@@ -365,12 +365,48 @@
   // ---- メモ書き（吹き出し）。T で、マウスのある位置に作り、そのまま打ち込む。聴衆の画面に載せるだけで、元の Markdown 文書には何も書かない。
   // 吹き出しは、不透明（下のスライドを隠す）。ドラッグで動かし、右下の角で大きさを変える（中の文字は、幅に合わせて折り返す）。ダブルクリックで書き直す。
   // 位置と大きさは、スライド上の 0〜1 の比率で持ち、両方の画面で同じに描く。書き込みと同じく、スライドごとに、この発表の間だけ覚える（保存しない）
-  const NOTE_FILL = '#fffdf2', NOTE_TAIL = 0.035, NOTE_TAILX = 0.022;              // 吹き出しの地の色。吹き出し口（しっぽ）が枠の外へ出る分の、高さ・幅の比率
-  const NOTE_DIRS = [['t', '▲', '上'], ['l', '◀', '左'], ['r', '▶', '右'], ['b', '▼', '下']];      // 吹き出し口を出す辺（t 上・b 下・l 左・r 右）。何に対するメモかを示すために変えられる
-  const tailPad = (n, side) => n.d === side ? ((side === 't' || side === 'b') ? NOTE_TAIL : NOTE_TAILX) : 0;       // その辺に吹き出し口があるとき、枠の外へ出る分
-  const TAIL_SVG = {
-    b: ['0 0 30 24', 'M0 0 L30 0 L5 22 Z', '0,0 5,22 30,0'], t: ['0 0 30 24', 'M0 24 L30 24 L5 2 Z', '0,24 5,2 30,24'],
-    r: ['0 0 24 30', 'M0 0 L0 30 L22 5 Z', '0,0 22,5 0,30'], l: ['0 0 24 30', 'M24 0 L24 30 L2 5 Z', '24,0 2,5 24,30'] };
+  const NOTE_FILL = '#fffdf2';                                                          // 吹き出しの地の色
+  const NOTE_DIRS = [['t', '▲', '上'], ['l', '◀', '左'], ['r', '▶', '右'], ['b', '▼', '下']];      // 吹き出し口を出す辺の、早見のボタン（t 上・b 下・l 左・r 右）
+  // 吹き出し口（しっぽ）の先端は、吹き出しの左上からの差（q = [横, 縦]。スライドの幅・高さに対する比率）で持つ。吹き出しを動かすと、先端も一緒に動く。
+  // 先端が枠の外にあるとき、その向きの辺に、先端へ向かって細くなる三角を描く（先端が枠の中なら、吹き出し口は描かない）
+  const TAIL_LEN = 24, TAIL_HALF = 14;                                                  // 既定の長さ（スライドの座標での px）と、付け根の半分の幅
+  function defaultTip(n, side) {
+    if (side === 't') return [40 / W, -TAIL_LEN / H];
+    if (side === 'l') return [-TAIL_LEN / W, 40 / H];
+    if (side === 'r') return [n.w + TAIL_LEN / W, 40 / H];
+    return [40 / W, n.h + TAIL_LEN / H];
+  }
+  function tipSide(n) {                                                                  // 先端が出ている辺（枠の中なら ''）
+    const bx = n.w * W, by = n.h * H, tx = n.q[0] * W, ty = n.q[1] * H;
+    const ox = tx < 0 ? tx : tx > bx ? tx - bx : 0, oy = ty < 0 ? ty : ty > by ? ty - by : 0;
+    if (!ox && !oy) return '';
+    return Math.abs(oy) >= Math.abs(ox) ? (oy < 0 ? 't' : 'b') : (ox < 0 ? 'l' : 'r');
+  }
+  function tailMarkup(n) {
+    const side = tipSide(n); if (!side) return '';
+    const bx = n.w * W, by = n.h * H, tx = n.q[0] * W, ty = n.q[1] * H, e = 3;
+    const along = side === 't' || side === 'b' ? bx : by, p = side === 't' || side === 'b' ? tx : ty;
+    const c = clampN(p, Math.min(30, along / 2), Math.max(along - 30, along / 2)), a = c - TAIL_HALF, b = c + TAIL_HALF;
+    let q1, q2, r1, r2;                                                                  // 付け根の 2 点（枠の縁と、縁の線を隠すための、枠の内側へ e だけ入った点）
+    if (side === 'b') { q1 = [a, by]; q2 = [b, by]; r1 = [a, by - e]; r2 = [b, by - e]; }
+    else if (side === 't') { q1 = [a, 0]; q2 = [b, 0]; r1 = [a, e]; r2 = [b, e]; }
+    else if (side === 'r') { q1 = [bx, a]; q2 = [bx, b]; r1 = [bx - e, a]; r2 = [bx - e, b]; }
+    else { q1 = [0, a]; q2 = [0, b]; r1 = [e, a]; r2 = [e, b]; }
+    const f = v => v[0].toFixed(1) + ',' + v[1].toFixed(1), tip = tx.toFixed(1) + ',' + ty.toFixed(1);
+    return '<path class="f" d="M' + f(r1) + ' L' + f(q1) + ' L' + tip + ' L' + f(q2) + ' L' + f(r2) + ' Z"/><polyline points="' + f(q1) + ' ' + tip + ' ' + f(q2) + '"/>';
+  }
+  // 先端が、枠の中へ入ってしまったとき（枠を大きくした・文字が増えた）は、いちばん近い辺の外へ押し出す
+  function settleTip(n, wasOut) {
+    if (!wasOut || tipSide(n)) return;
+    const bx = n.w * W, by = n.h * H, tx = n.q[0] * W, ty = n.q[1] * H;
+    const dist = { t: ty, b: by - ty, l: tx, r: bx - tx };
+    const sides = Object.keys(dist).sort((u, v) => dist[u] - dist[v]);
+    for (const side of sides) {                                                          // 近い辺から。スライドの端で、外へ出す余白が無い辺は、飛ばす
+      const q = defaultTip(n, side);
+      if (side === 't' || side === 'b') q[0] = n.q[0]; else q[1] = n.q[1];
+      if (n.x + q[0] >= 0 && n.x + q[0] <= 1 && n.y + q[1] >= 0 && n.y + q[1] <= 1) { n.q = q; return; }
+    }
+  }
   let notes = {}, noteById = {}, noteSeq = 0, selNote = '', editNote = '', ndrag = null, noteTimer = null, notePatch = {};
   const clampN = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
@@ -387,7 +423,7 @@
     const el = document.createElement('div'); el.className = 'memo'; el.dataset.id = n.id;
     el.innerHTML = '<div class="mtext"></div><textarea class="medit" spellcheck="false"></textarea>'
       + '<svg class="mtail"></svg>'
-      + '<div class="mgrip" title="ドラッグで大きさを変える"></div><div class="mdel" title="このメモを消す">×</div>'
+      + '<div class="mgrip" title="ドラッグで大きさを変える"></div><div class="mdel" title="このメモを消す">×</div><div class="mtip" title="ドラッグで、吹き出し口の先端を動かす"></div>'
       + NOTE_DIRS.map(d => '<div class="mdir mdir-' + d[0] + '" data-dir="' + d[0] + '" title="吹き出し口を' + d[2] + 'に出す">' + d[1] + '</div>').join('');
     const ta = el.querySelector('.medit');
     el.addEventListener('mousedown', e => noteDown(e, n.id));
@@ -407,7 +443,7 @@
     ta.addEventListener('input', () => {
       const m = noteById[n.id]; if (!m) return;
       m.t = ta.value.slice(0, 2000); growNote(m, ta);
-      queueNote(m.id, { t: m.t, h: m.h }); renderNotes();
+      queueNote(m.id, { t: m.t, h: m.h, q: m.q }); renderNotes();
     });
     ta.addEventListener('blur', () => { if (editNote === n.id) endEdit(); });
     return el;
@@ -417,12 +453,13 @@
     s.left = (n.x * W) + 'px'; s.top = (n.y * H) + 'px'; s.width = (n.w * W) + 'px'; s.height = (n.h * H) + 'px';
     s.setProperty('--mc', PEN_COLORS[n.c] ? PEN_COLORS[n.c][1] : PEN_COLORS[0][1]); s.setProperty('--mf', NOTE_FILL);
     el.classList.toggle('sel', selNote === n.id); el.classList.toggle('editing', editNote === n.id);
-    if (el.dataset.d !== n.d) {                                                                // 吹き出し口の辺が変わったときだけ、しっぽを描き直す
-      el.dataset.d = n.d; el.className = el.className.replace(/\bd-[tblr]\b/g, '').trim() + ' d-' + n.d;
-      const g = TAIL_SVG[n.d], tail = el.querySelector('.mtail');
-      tail.setAttribute('viewBox', g[0]); tail.innerHTML = '<path class="f" d="' + g[1] + '"/><polyline points="' + g[2] + '"/>';
-      el.querySelectorAll('.mdir').forEach(b => b.classList.toggle('on', b.dataset.dir === n.d));
+    const bx = n.w * W, by = n.h * H, key = [bx, by, n.q[0] * W, n.q[1] * H].map(v => v.toFixed(1)).join();
+    if (el.dataset.tail !== key) {                                                             // 大きさ・先端が変わったときだけ、吹き出し口を描き直す
+      el.dataset.tail = key;
+      const tail = el.querySelector('.mtail'); tail.style.width = bx + 'px'; tail.style.height = by + 'px'; tail.innerHTML = tailMarkup(n);
+      const tip = el.querySelector('.mtip'); tip.style.left = (n.q[0] * W - 15) + 'px'; tip.style.top = (n.q[1] * H - 15) + 'px';
     }
+    const side = tipSide(n); el.querySelectorAll('.mdir').forEach(b => b.classList.toggle('on', b.dataset.dir === side));
     const t = el.querySelector('.mtext'); if (t.textContent !== n.t) t.textContent = n.t;
     const ta = el.querySelector('.medit'); if (editNote !== n.id && ta.value !== n.t) ta.value = n.t;     // 打ち込み中の欄は、書き換えない
   }
@@ -439,7 +476,7 @@
   // 文字が枠に収まらないときは、高さを足す（隠れて読めなくならないように。小さくはしない）
   function growNote(n, ta) {
     const need = ta.scrollHeight;
-    if (need > ta.clientHeight + 1) n.h = clampN(Math.max(n.h, (need + 6) / H), 0.06, 1 - n.y - tailPad(n, 'b'));
+    if (need > ta.clientHeight + 1) { const out = tipSide(n); n.h = clampN(Math.max(n.h, (need + 6) / H), 0.06, 1 - n.y); settleTip(n, out); }
   }
   function queueNote(id, patch) {
     notePatch[id] = Object.assign(notePatch[id] || {}, patch);
@@ -450,17 +487,20 @@
     Object.keys(notePatch).forEach(id => { if (noteById[id]) send({ nt: Object.assign({ o: 'm', id: id }, notePatch[id]) }); });
     notePatch = {};
   }
+  const validTip = q => Array.isArray(q) && q.length === 2 && typeof q[0] === 'number' && typeof q[1] === 'number' && isFinite(q[0]) && isFinite(q[1]) ? [q[0], q[1]] : null;
   function applyNote(m) {
     if (!m || typeof m.id !== 'string') return;
     if (m.o === 'n') {
       if (noteById[m.id]) return;
       const n = { id: m.id, s: m.s, x: m.x, y: m.y, w: m.w, h: m.h, c: m.c, d: 'tblr'.indexOf(m.d) >= 0 && m.d ? m.d : 'b', t: String(m.t || '') };
+      n.q = validTip(m.q) || defaultTip(n, n.d);
       (notes[n.s] = notes[n.s] || []).push(n); noteById[n.id] = n;
     } else if (m.o === 'm') {
       const n = noteById[m.id]; if (!n) return;
       ['x', 'y', 'w', 'h', 'c'].forEach(k => { if (typeof m[k] === 'number') n[k] = m[k]; });
       if (typeof m.t === 'string') n.t = m.t;
       if (typeof m.d === 'string' && m.d.length === 1 && 'tblr'.indexOf(m.d) >= 0) n.d = m.d;
+      if (validTip(m.q)) n.q = m.q.slice();
     } else if (m.o === 'd') {
       const n = noteById[m.id]; if (!n) return;
       notes[n.s] = (notes[n.s] || []).filter(x => x !== n); delete noteById[n.id];
@@ -473,7 +513,8 @@
     const w = 0.3, h = 0.17;
     let p = slidePoint(ptr.x, ptr.y);
     if (p[0] < 0 || p[0] > 1 || p[1] < 0 || p[1] > 1) p = [0.5, 0.45];                     // マウスがスライドの外（まだ動かしていない・黒い余白）のときは、中央
-    const m = { o: 'n', s: idx, id: idPrefix + 'n' + (++noteSeq), x: clampN(p[0] - w / 2, 0, 1 - w), y: clampN(p[1] - h / 2, 0, 1 - h - NOTE_TAIL), w: w, h: h, c: penColor, d: 'b', t: '' };
+    const m = { o: 'n', s: idx, id: idPrefix + 'n' + (++noteSeq), x: clampN(p[0] - w / 2, 0, 1 - w), y: clampN(p[1] - h / 2, 0, 1 - h - 0.035), w: w, h: h, c: penColor, d: 'b', t: '' };
+    m.q = defaultTip(m, 'b');
     applyNote(m); send({ nt: m }); startEdit(m.id);
   }
   function startEdit(id) {
@@ -488,7 +529,7 @@
     const id = editNote, n = noteById[id]; editNote = '';
     const el = noteEl(id), ta = el && el.querySelector('.medit');
     if (n && !n.t.trim()) { deleteNote(id); return; }                                      // 何も書かずに終えたメモは、残さない
-    if (n && ta) { growNote(n, ta); queueNote(id, { t: n.t, h: n.h }); }
+    if (n && ta) { growNote(n, ta); queueNote(id, { t: n.t, h: n.h, q: n.q }); }
     if (ta) ta.blur();
     renderNotes();
   }
@@ -509,7 +550,7 @@
     const n = noteById[id]; if (!n) return;
     selectNote(id);
     const l = noteLayer(), r = l.getBoundingClientRect();
-    ndrag = { id: id, mode: e.target.classList.contains('mgrip') ? 'size' : 'move', x: e.clientX, y: e.clientY, ox: n.x, oy: n.y, ow: n.w, oh: n.h, rw: r.width || 1, rh: r.height || 1, moved: false };
+    ndrag = { id: id, mode: e.target.classList.contains('mgrip') ? 'size' : e.target.classList.contains('mtip') ? 'tip' : 'move', oq: n.q.slice(), out: !!tipSide(n), x: e.clientX, y: e.clientY, ox: n.x, oy: n.y, ow: n.w, oh: n.h, rw: r.width || 1, rh: r.height || 1, moved: false };
     e.preventDefault();
   }
   function noteMove(e) {
@@ -520,19 +561,21 @@
     if (!d.moved) return;
     const dx = (e.clientX - d.x) / d.rw, dy = (e.clientY - d.y) / d.rh;
     if (d.mode === 'move') { keepNoteInside(n, d.ox + dx, d.oy + dy); queueNote(n.id, { x: n.x, y: n.y }); }
-    else { n.w = clampN(d.ow + dx, 0.08, 1 - n.x - tailPad(n, 'r')); n.h = clampN(d.oh + dy, 0.06, 1 - n.y - tailPad(n, 'b')); queueNote(n.id, { w: n.w, h: n.h }); }
+    else if (d.mode === 'tip') { n.q = [clampN(d.oq[0] + dx, -n.x, 1 - n.x), clampN(d.oq[1] + dy, -n.y, 1 - n.y)]; queueNote(n.id, { q: n.q }); }          // 先端は、スライドの中で、好きな位置へ
+    else { n.w = clampN(d.ow + dx, 0.08, 1 - n.x); n.h = clampN(d.oh + dy, 0.06, 1 - n.y); settleTip(n, d.out); queueNote(n.id, { w: n.w, h: n.h, q: n.q }); }
     renderNotes();
   }
-  // 吹き出し口（枠の外へ出る分）も含めて、スライドの中に収める
+  // 吹き出しを動かすときは、枠も、吹き出し口の先端も、スライドの中に収める（先端は、枠と一緒に動くので、先端が外へ出る向きには動かさない）
   function keepNoteInside(n, x, y) {
-    const x0 = tailPad(n, 'l'), y0 = tailPad(n, 't');
-    n.x = clampN(x, x0, Math.max(x0, 1 - n.w - tailPad(n, 'r'))); n.y = clampN(y, y0, Math.max(y0, 1 - n.h - tailPad(n, 'b')));
+    let x0 = Math.max(0, -n.q[0]), x1 = Math.min(1 - n.w, 1 - n.q[0]), y0 = Math.max(0, -n.q[1]), y1 = Math.min(1 - n.h, 1 - n.q[1]);
+    if (x0 > x1) { x0 = 0; x1 = Math.max(0, 1 - n.w); }
+    if (y0 > y1) { y0 = 0; y1 = Math.max(0, 1 - n.h); }
+    n.x = clampN(x, x0, x1); n.y = clampN(y, y0, y1);
   }
-  function setNoteDir(id, side) {
-    const n = noteById[id]; if (!n || n.d === side || 'tblr'.indexOf(side) < 0) return;
-    n.d = side; keepNoteInside(n, n.x, n.y);
-    n.w = Math.min(n.w, 1 - n.x - tailPad(n, 'r')); n.h = Math.min(n.h, 1 - n.y - tailPad(n, 'b'));
-    queueNote(id, { d: n.d, x: n.x, y: n.y, w: n.w, h: n.h }); renderNotes();
+  function setNoteDir(id, side) {                                                      // 早見のボタン: その辺へ、既定の長さで吹き出し口を出す（先端は、そのあと動かせる）
+    const n = noteById[id]; if (!n || 'tblr'.indexOf(side) < 0) return;
+    n.d = side; n.q = defaultTip(n, side); keepNoteInside(n, n.x, n.y);
+    queueNote(id, { d: n.d, q: n.q, x: n.x, y: n.y }); renderNotes();
   }
   function noteUp() {
     if (!ndrag) return;
@@ -647,7 +690,7 @@
   // 撮る間だけ、レーザーの点・案内・地図・枠を隠す（聴衆に見えない補助表示は、写さない）
   let shotBusy = false;
   const shotStyle = document.createElement('style');
-  shotStyle.textContent = 'body.shot #laser, body.shot #toast, body.shot #hud, body.shot #zmap, body.shot #zframe, body.shot #zsel, body.shot #help, body.shot #diag, body.shot .memo .mgrip, body.shot .memo .mdel, body.shot .memo .mdir { visibility: hidden !important; } body.shot .memo.sel { outline: none !important; }';
+  shotStyle.textContent = 'body.shot #laser, body.shot #toast, body.shot #hud, body.shot #zmap, body.shot #zframe, body.shot #zsel, body.shot #help, body.shot #diag, body.shot .memo .mgrip, body.shot .memo .mdel, body.shot .memo .mdir, body.shot .memo .mtip { visibility: hidden !important; } body.shot .memo.sel { outline: none !important; }';
   document.head.appendChild(shotStyle);
   async function saveShot() {
     const api = window.pywebview && window.pywebview.api;

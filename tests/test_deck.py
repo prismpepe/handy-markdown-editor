@@ -470,6 +470,7 @@ def test_メモの操作は_検査して安全な形にする():
     assert deck.clean_note(n) == dict(n, d="b")                         # 吹き出し口は、指定がなければ下
     assert deck.clean_note(dict(n, d="r")) == dict(n, d="r")
     assert deck.clean_note({"o": "m", "id": "an1", "d": "t"}) == {"o": "m", "id": "an1", "d": "t"}
+    assert deck.clean_note({"o": "m", "id": "an1", "q": [0.4, -0.05]}) == {"o": "m", "id": "an1", "q": [0.4, -0.05]}
     assert deck.clean_note({"o": "m", "id": "pn3", "x": 0.4, "t": "直した"}) == {"o": "m", "id": "pn3", "x": 0.4, "t": "直した"}
     assert deck.clean_note({"o": "d", "id": "an1"}) == {"o": "d", "id": "an1"}
 
@@ -483,6 +484,8 @@ def test_メモの操作は_おかしな値を通さない():
     assert deck.clean_note(dict(ok, x=99)) is None and deck.clean_note(dict(ok, w=0)) is None
     assert deck.clean_note(dict(ok, c=True)) is None and deck.clean_note(dict(ok, c=10)) is None
     assert deck.clean_note(dict(ok, t=5)) is None
+    assert deck.clean_note(dict(ok, q=[1])) is None and deck.clean_note(dict(ok, q=[0, 99])) is None and deck.clean_note(dict(ok, q="ab")) is None
+    assert deck.clean_note(dict(ok, q=[True, 0])) is None
     assert deck.clean_note(dict(ok, d="x")) is None and deck.clean_note(dict(ok, d=1)) is None and deck.clean_note(dict(ok, d="tb")) is None
     assert deck.clean_note({k: v for k, v in ok.items() if k != "w"}) is None   # 作るときは、位置と大きさが全部要る
 

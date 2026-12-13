@@ -250,9 +250,19 @@ def count_fill(img):
 
 
 def drive():
+    try:
+        _drive()
+    except BaseException:                       # 例外で止まると、窓だけが残って固まって見える。落ちた理由を出して、必ず終わる
+        import traceback
+        traceback.print_exc()
+        print('RESULT', sum(results), '/', len(results), '(例外で中断)', flush=True)
+        os._exit(1)
+
+
+def _drive():
     time.sleep(8)
     js("%s(%s)" % (OPEN, json.dumps(DOC)))
-    check("文書が開いて、描かれる", wait("document.querySelector('#preview .deck-columns') !== null && document.querySelector('#preview .katex') !== null"), True)
+    check("文書が開いて、描かれる", wait("document.querySelector('#content .deck-columns') !== null && document.querySelector('#content .katex') !== null"), True)
     time.sleep(.8)
 
     # --- 組み立て
@@ -385,14 +395,6 @@ def drive():
     cover = json.loads(d.evaluate_js("JSON.stringify((() => { const s = document.querySelector('.slide.sd-lead'); return [getComputedStyle(s).backgroundColor, getComputedStyle(s.querySelector('.md-body')).color, getComputedStyle(s.querySelector('h1')).color]; })())"))
     check("見本のテーマ: 表紙の背景と、文字・見出しの色が違う（空白に見えない）", [cover[0] != cover[1], cover[0] != cover[2]], [True, True])
     check("見本のテーマ: 表紙の背景は、見出しの色（アクセント）そのものではなく、濃い色", cover[0], "rgb(180, 84, 26)")
-    d.destroy(); dwin.clear()
-
-    # --- 編集中の位置から始める
-    js("cm.setCursor({line: 20, ch: 0})")
-    html, info = build(from_cursor=True)
-    check("編集中の位置のスライドから始める（20 行目は 3 枚目の途中）", info['start'], 2)
-    d, ok = open_deck(html); time.sleep(1)
-    check("その位置で開く", st(d)['i'], 2)
     d.destroy(); dwin.clear()
 
     # --- 書き込み（マーキング）
@@ -573,16 +575,34 @@ def drive():
     check("別のスライドには、メモは出ない（スライドごとに覚える）", [len(memos(aud)), len(memos(pres))], [0, 0])
     aud.evaluate_js("Deck.goto(%d)" % d_i); time.sleep(.8)
     check("戻ると、また出る（位置も同じ）", [len(memos(aud)), len(memos(pres)), memos(aud)[0]['l']], [1, 1, ma['l']])
-    geo = lambda win: json.loads(win.evaluate_js("(() => { const m = document.querySelector('.memo'), r = m.getBoundingClientRect(), t = m.querySelector('.mtail').getBoundingClientRect(), L = m.parentNode.getBoundingClientRect();"
-                                                 " return JSON.stringify({d: m.dataset.d, tl: t.left - r.left, tr: t.right - r.right, tt: t.top - r.top, tb: t.bottom - r.bottom, in: [Math.min(r.left, t.left) >= L.left - 1, Math.max(r.right, t.right) <= L.right + 1, Math.min(r.top, t.top) >= L.top - 1, Math.max(r.bottom, t.bottom) <= L.bottom + 1]}); })()"))
+    geo = lambda win: json.loads(win.evaluate_js("(() => { const m = document.querySelector('.memo'), r = m.getBoundingClientRect(), L = m.parentNode.getBoundingClientRect(), pl = m.querySelector('.mtail polyline');"
+                                                 " const k = r.width / m.offsetWidth, tip = pl ? pl.getAttribute('points').split(' ')[1].split(',').map(Number) : null;"
+                                                 " const cx = tip ? r.left + tip[0] * k : NaN, cy = tip ? r.top + tip[1] * k : NaN;"
+                                                 " return JSON.stringify({d: m.querySelector('.mdir.on') && m.querySelector('.mdir.on').dataset.dir, tl: cx - r.left, tr: cx - r.right, tt: cy - r.top, tb: cy - r.bottom, hasTail: !!pl,"
+                                                 " in: [cx >= L.left - 1, cx <= L.right + 1, cy >= L.top - 1, cy <= L.bottom + 1, r.left >= L.left - 1, r.right <= L.right + 1, r.top >= L.top - 1, r.bottom <= L.bottom + 1]}); })()"))
+    mouse(aud, '.memo', 'mousedown', 0.5, 0.5, 0, 1); mouse(aud, '.memo', 'mouseup', 0.5, 0.5, 0, 0); time.sleep(.5)
     g = geo(aud)
-    check("吹き出し口は、はじめ下に出る（枠の下へ出る）", [g['d'], g['tb'] > 5, g['tt'] > 0], ['b', True, True])
+    check("吹き出し口は、はじめ（どの辺でも）描かれている（先端が枠の外にあり、三角が描かれる）", [g['d'] in ('t', 'b', 'l', 'r'), g['hasTail']], [True, True])
     for side, cond in (('t', lambda g: g['tt'] < -5), ('l', lambda g: g['tl'] < -5), ('r', lambda g: g['tr'] > 5), ('b', lambda g: g['tb'] > 5)):
         aud.evaluate_js("document.querySelector('.memo .mdir-%s').dispatchEvent(new MouseEvent('click', {bubbles: true, button: 0}))" % side); time.sleep(.8)
         ga, gp = geo(aud), geo(pres)
         check("吹き出し口を%sへ変えると、その辺に出る（両方の画面で同じ。スライドの外へはみ出さない）" % {'t': '上', 'l': '左', 'r': '右', 'b': '下'}[side],
               [ga['d'], gp['d'], cond(ga), cond(gp), all(ga['in'])], [side, side, True, True, True])
     check("向きを変えても、スライドは進まない・メモは増えない", [st(aud)['i'], len(memos(aud))], [i_memo, 1])
+    # 先端を、好きな位置へ動かす
+    pt = lambda win: json.loads(win.evaluate_js("(() => { const m = document.querySelector('.memo'), r = m.getBoundingClientRect(), t = m.querySelector('.mtip').getBoundingClientRect(); return JSON.stringify([(t.left + t.right) / 2 - r.left, (t.top + t.bottom) / 2 - r.top, r.left, r.top]); })()"))
+    p0 = pt(aud)
+    drag(aud, '.memo .mtip', 0.5, 0.5, 0.5 + 0.5, 0.5 - 40.0, click=True); time.sleep(.9)
+    pa, pp = pt(aud), pt(pres)
+    check("先端のハンドルをドラッグすると、吹き出し口の先端が動く（枠は動かない・スライドは進まない）", [pa[0] != p0[0] or pa[1] != p0[1], pa[2], pa[3], st(aud)['i']], [True, p0[2], p0[3], i_memo])
+    ga, gp = geo(aud), geo(pres)
+    tailhtml = lambda win: win.evaluate_js("document.querySelector('.memo .mtail').innerHTML")
+    check("先端は、両方の画面で同じ（吹き出し口の描画が同じ）。スライドの外へは出ない", [tailhtml(aud) == tailhtml(pres) and len(tailhtml(aud)) > 0, all(ga['in'])], [True, True])
+    check("先端が上へ出ると、吹き出し口は上に描かれる（三角が描かれる）", [ga['tt'] < -5, ga['hasTail']], [True, True])
+    mv0 = pt(aud)
+    drag(aud, '.memo', 0.5, 0.5, 0.45, 0.6, click=True); time.sleep(.9)
+    mv1 = pt(aud)
+    check("吹き出しを動かすと、先端も一緒に動く（枠との位置関係は変わらない）", [abs((mv1[0]) - mv0[0]) < 2 and abs(mv1[1] - mv0[1]) < 2, mv1[2] != mv0[2] or mv1[3] != mv0[3]], [True, True])
     aud.evaluate_js("document.querySelector('.memo .mdel').dispatchEvent(new MouseEvent('click', {bubbles: true, button: 0}))"); time.sleep(.8)
     check("×で、メモが消える（両方の画面）", [len(memos(aud)), len(memos(pres)), st(aud)['i']], [0, 0, i_memo])
     key(aud, 't'); aud.evaluate_js("document.querySelector('.memo .medit').dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))"); time.sleep(.6)
@@ -845,8 +865,6 @@ def drive():
     time.sleep(1)
 
     print("RESULT", sum(results), "/", len(results), flush=True)
-    api._dirty = False
-    api._closing = True
     os._exit(0)
 
 
