@@ -233,6 +233,22 @@ def count_reddish(img):
     return n
 
 
+def memos(win):
+    return json.loads(win.evaluate_js("JSON.stringify([...document.querySelectorAll('.memo')].map(m => ({id: m.dataset.id, l: m.style.left, t: m.style.top, w: m.style.width, h: m.style.height,"
+                                      " text: m.querySelector('.mtext').textContent, ed: m.classList.contains('editing'), sel: m.classList.contains('sel')})))"))
+
+
+def type_memo(win, text):
+    win.evaluate_js("(() => { const ta = document.querySelector('.memo .medit'); ta.value = %s; ta.dispatchEvent(new Event('input', {bubbles: true})); })()" % json.dumps(text))
+    time.sleep(.8)
+
+
+def count_fill(img):
+    """メモの地の色（#fffdf2）の画素の数。"""
+    w, h, bpp, rows = img
+    return sum(1 for line in rows for x in range(0, w * bpp, bpp) if abs(line[x] - 255) <= 3 and abs(line[x + 1] - 253) <= 3 and abs(line[x + 2] - 242) <= 3)
+
+
 def drive():
     time.sleep(8)
     js("%s(%s)" % (OPEN, json.dumps(DOC)))
@@ -511,6 +527,63 @@ def drive():
     check("聴衆の画面の S でも保存できる（2 枚目。名前が重ならない）", wait_pngs(shotdir, 2), True)
     img2 = read_png(os.path.join(shotdir, pngs(shotdir)[-1]))
     check("書き込みを消したあとの画像には、赤が写らない（レーザーの点も写らない）", count_reddish(img2) < 100, True)
+    # --- メモ書き（吹き出し）: T で作り、打ち込み、動かし、大きさを変え、消す。両方の画面に出る
+    i_memo = st(aud)['i']
+    key(pres, 't')
+    check("発表者ビューの T で、メモが作られ、打ち込める状態になる（聴衆の画面にも出る）", [len(memos(pres)), len(memos(aud)), memos(pres)[0]['ed']], [1, 1, True])
+    check("打ち込み欄に、カーソルがある", pres.evaluate_js("document.activeElement && document.activeElement.className"), 'medit')
+    pres.evaluate_js("document.querySelector('.memo .medit').dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight', bubbles: true}))"); time.sleep(.5)
+    check("打ち込み中のキーは、スライド操作にならない（→ でスライドが進まない）", [st(pres)['i'], st(aud)['i']], [i_memo, i_memo])
+    type_memo(pres, '次回の理事会で決めます。長い文を打ち込んで、枠の幅に合わせて折り返されることを確かめます。長い文を打ち込んで、枠の幅に合わせて折り返されることを確かめます。')
+    check("打ち込んだ文字が、聴衆の画面に出る", memos(aud)[0]['text'].startswith('次回の理事会で決めます'), True)
+    pres.evaluate_js("document.querySelector('.memo .medit').dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))"); time.sleep(.6)
+    check("Esc で打ち込みが終わる（スライドショーは終わらない）", [memos(pres)[0]['ed'], memos(aud)[0]['ed'], st(aud)['n']], [False, False, 7])
+    check("文字は、枠の幅で折り返す（横にはみ出さない）", aud.evaluate_js("(() => { const t = document.querySelector('.memo .mtext'); return t.scrollWidth <= t.clientWidth + 1; })()"), True)
+    check("枠は、文字が収まるまで高さが伸びる（隠れて読めなくならない）", aud.evaluate_js("(() => { const t = document.querySelector('.memo .mtext'); return t.scrollHeight <= t.clientHeight + 1; })()"), True)
+    check("吹き出しは不透明（下のスライドを隠す）", aud.evaluate_js("getComputedStyle(document.querySelector('.memo')).backgroundColor"), 'rgb(255, 253, 242)')
+    key(aud, 's')
+    check("メモを付けて S で保存する（3 枚目）", wait_pngs(shotdir, 3), True)
+    img3 = read_png(os.path.join(shotdir, pngs(shotdir)[-1]))
+    check("保存した画像に、吹き出しの地の色が、広く写っている", count_fill(img3) > 6000, True)
+    m0 = memos(aud)[0]
+    drag(aud, '.memo', 0.5, 0.4, 0.8, 0.7, click=True); time.sleep(.8)
+    ma, mp = memos(aud)[0], memos(pres)[0]
+    check("ドラッグで、メモが動く（スライドは進まない）", [ma['l'] != m0['l'] and ma['t'] != m0['t'], st(aud)['i']], [True, i_memo])
+    check("動かした位置が、発表者ビューにも同じに出る", [ma['l'], ma['t']], [mp['l'], mp['t']])
+    check("選ばれている（大きさを変える角と、消すボタンが出る）", [ma['sel'], aud.evaluate_js("getComputedStyle(document.querySelector('.memo .mgrip')).display"), aud.evaluate_js("getComputedStyle(document.querySelector('.memo .mdel')).display")], [True, 'block', 'block'])
+    key(aud, 's')
+    check("選択の枠や角は、保存した画像には写らない（隠す印が、撮ったあとで外れる）", [wait_pngs(shotdir, 4), aud.evaluate_js("document.body.classList.contains('shot')")], [True, False])
+    w0 = float(ma['w'][:-2])
+    drag(aud, '.memo .mgrip', 0.5, 0.5, 0.5 + 0.2, 0.5 + 0.1, click=True); time.sleep(.8)
+    ma, mp = memos(aud)[0], memos(pres)[0]
+    check("右下の角のドラッグで、大きさが変わる（両方の画面で同じ）", [float(ma['w'][:-2]) > w0, ma['w'], ma['h']], [True, mp['w'], mp['h']])
+    check("大きさを変えても、スライドは進まない", [st(aud)['i'], st(pres)['i']], [i_memo, i_memo])
+    mouse(aud, '.memo', 'contextmenu', 0.5, 0.5, 2, 2); time.sleep(.6)
+    check("メモの上の右クリックでは、前のスライドへ戻らない", [st(aud)['i'], len(memos(aud))], [i_memo, 1])
+    aud.evaluate_js("document.querySelector('.memo').dispatchEvent(new MouseEvent('dblclick', {bubbles: true}))"); time.sleep(.5)
+    check("ダブルクリックで、書き直せる（もとの文字が入っている）", [memos(aud)[0]['ed'], aud.evaluate_js("document.querySelector('.memo .medit').value.startsWith('次回の理事会')")], [True, True])
+    type_memo(aud, '書き直しました')
+    aud.evaluate_js("document.querySelector('.memo .medit').dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', ctrlKey: true, bubbles: true}))"); time.sleep(.8)
+    check("書き直した文字が、発表者ビューにも出る（Ctrl+Enter で終わる）", [memos(pres)[0]['text'], memos(aud)[0]['ed']], ['書き直しました', False])
+    mc = lambda win: win.evaluate_js("document.querySelector('.memo').style.getPropertyValue('--mc')")
+    c_before, pen_before = mc(aud), st(aud)['color']
+    key(aud, 'c'); time.sleep(.8)
+    check("メモが選ばれているときの C は、そのメモの色を変える（発表者ビューにも。ペンの色は変えない）", [mc(aud) != c_before, mc(aud) == mc(pres), st(aud)['color']], [True, True, pen_before])
+    d_i = st(aud)['i']; aud.evaluate_js("Deck.goto(%d)" % (d_i + 1)); time.sleep(.8)
+    check("別のスライドには、メモは出ない（スライドごとに覚える）", [len(memos(aud)), len(memos(pres))], [0, 0])
+    aud.evaluate_js("Deck.goto(%d)" % d_i); time.sleep(.8)
+    check("戻ると、また出る（位置も同じ）", [len(memos(aud)), len(memos(pres)), memos(aud)[0]['l']], [1, 1, ma['l']])
+    aud.evaluate_js("document.querySelector('.memo .mdel').dispatchEvent(new MouseEvent('click', {bubbles: true, button: 0}))"); time.sleep(.8)
+    check("×で、メモが消える（両方の画面）", [len(memos(aud)), len(memos(pres)), st(aud)['i']], [0, 0, i_memo])
+    key(aud, 't'); aud.evaluate_js("document.querySelector('.memo .medit').dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))"); time.sleep(.6)
+    check("聴衆の画面でも T で作れる。何も書かずに Esc で終えたメモは残らない", [len(memos(aud)), len(memos(pres))], [0, 0])
+    key(aud, 't'); type_memo(aud, '残るメモ'); key(aud, 'e'); key(aud, 'E'); time.sleep(.5)
+    aud.evaluate_js("document.querySelector('.memo .medit').dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))"); time.sleep(.6)
+    key(aud, 'e'); key(aud, 'E'); time.sleep(.6)
+    check("線を消す E・Shift+E では、メモは消えない（別のもの）", [len(memos(aud)), len(memos(pres))], [1, 1])
+    key(aud, 'Delete'); time.sleep(.6)
+    check("選ばれているメモは、Delete で消せる", [len(memos(aud)), len(memos(pres))], [0, 0])
+
     key(aud, 'l'); time.sleep(.8)
     check("聴衆の画面で L を切ると、発表者ビューでも切れて、書き込めなくなる", [st(pres)['laser'], st(aud)['laser'], st(pres)['draw']], [False, False, False])
     drag(pres, '#presenter .cur-pane .inner', 0.3, 0.3, 0.5, 0.4); time.sleep(.6)

@@ -216,7 +216,7 @@
   function layout() {
     W = Math.round(H * ratioValue());
     document.documentElement.style.setProperty('--slide-w', W + 'px');
-    applyTransform(); renderInk();
+    applyTransform(); renderInk(); renderNotes();
     if (role === 'presenter') renderPresenter();
     if (overviewOn) buildOverview();
   }
@@ -254,8 +254,9 @@
   function show(i, remote) {
     if (!slides.length) return;
     i = Math.min(Math.max(0, i), slides.length - 1);
+    endEdit(); selNote = '';
     slides[idx].classList.remove('cur'); idx = i; slides[idx].classList.add('cur');
-    renderInk();
+    renderInk(); renderNotes();
     $('hudbar').style.width = (slides.length > 1 ? idx / (slides.length - 1) * 100 : 100) + '%';
     if (role === 'presenter') renderPresenter();
     if (!remote) sync();
@@ -361,6 +362,162 @@
   const undoStroke = () => { const m = { o: 'u', s: idx }; applyMark(m); send({ mk: m }); };
   const clearInk = all => { const m = all ? { o: 'C' } : { o: 'c', s: idx }; applyMark(m); send({ mk: m }); toast(all ? 'すべてのスライドの書き込みを消しました' : 'このスライドの書き込みを消しました'); };
 
+  // ---- メモ書き（吹き出し）。T で、マウスのある位置に作り、そのまま打ち込む。聴衆の画面に載せるだけで、元の Markdown 文書には何も書かない。
+  // 吹き出しは、不透明（下のスライドを隠す）。ドラッグで動かし、右下の角で大きさを変える（中の文字は、幅に合わせて折り返す）。ダブルクリックで書き直す。
+  // 位置と大きさは、スライド上の 0〜1 の比率で持ち、両方の画面で同じに描く。書き込みと同じく、スライドごとに、この発表の間だけ覚える（保存しない）
+  const NOTE_FILL = '#fffdf2', NOTE_TAIL = 0.035;                                     // 吹き出しの地の色。しっぽ（下に出る三角）の分の高さの比率
+  let notes = {}, noteById = {}, noteSeq = 0, selNote = '', editNote = '', ndrag = null, noteTimer = null, notePatch = {};
+  const clampN = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+
+  function noteLayer() {
+    if (role === 'presenter') {
+      const host = document.querySelector('#presenter .cur-pane .inner'); if (!host) return null;
+      let l = host.querySelector('.memos'); if (!l) { l = document.createElement('div'); l.className = 'memos'; host.appendChild(l); }
+      return l;
+    }
+    let l = $('memos'); if (!l) { l = document.createElement('div'); l.id = 'memos'; l.className = 'memos'; $('scaler').appendChild(l); }
+    return l;
+  }
+  function makeNote(n) {
+    const el = document.createElement('div'); el.className = 'memo'; el.dataset.id = n.id;
+    el.innerHTML = '<div class="mtext"></div><textarea class="medit" spellcheck="false"></textarea>'
+      + '<svg class="mtail" viewBox="0 0 30 24"><path class="f" d="M0 0 L30 0 L5 22 Z"/><polyline points="0,0 5,22 30,0"/></svg>'
+      + '<div class="mgrip" title="ドラッグで大きさを変える"></div><div class="mdel" title="このメモを消す">×</div>';
+    const ta = el.querySelector('.medit');
+    el.addEventListener('mousedown', e => noteDown(e, n.id));
+    el.addEventListener('click', e => { e.stopPropagation(); if (e.target.classList.contains('mdel')) deleteNote(n.id); });
+    el.addEventListener('dblclick', e => { e.stopPropagation(); if (!e.target.classList.contains('mdel')) startEdit(n.id); });
+    el.addEventListener('contextmenu', e => { e.preventDefault(); e.stopPropagation(); });           // メモの上の右クリックでは、スライドを戻さない
+    el.addEventListener('wheel', e => { if (editNote === n.id) e.stopPropagation(); }, { passive: true });
+    ta.addEventListener('keydown', e => {
+      e.stopPropagation();                                                                         // 打ち込む文字を、キー操作（次へ・戻る・L など）に取られない
+      if (e.isComposing || e.keyCode === 229) return;                                              // 日本語の変換中の Enter・Esc は、変換のもの
+      if (e.key === 'Escape' || (e.key === 'Enter' && (e.ctrlKey || e.metaKey))) { endEdit(); e.preventDefault(); }
+    });
+    ta.addEventListener('input', () => {
+      const m = noteById[n.id]; if (!m) return;
+      m.t = ta.value.slice(0, 2000); growNote(m, ta);
+      queueNote(m.id, { t: m.t, h: m.h }); renderNotes();
+    });
+    ta.addEventListener('blur', () => { if (editNote === n.id) endEdit(); });
+    return el;
+  }
+  function paintNote(el, n) {
+    const s = el.style;
+    s.left = (n.x * W) + 'px'; s.top = (n.y * H) + 'px'; s.width = (n.w * W) + 'px'; s.height = (n.h * H) + 'px';
+    s.setProperty('--mc', PEN_COLORS[n.c] ? PEN_COLORS[n.c][1] : PEN_COLORS[0][1]); s.setProperty('--mf', NOTE_FILL);
+    el.classList.toggle('sel', selNote === n.id); el.classList.toggle('editing', editNote === n.id);
+    const t = el.querySelector('.mtext'); if (t.textContent !== n.t) t.textContent = n.t;
+    const ta = el.querySelector('.medit'); if (editNote !== n.id && ta.value !== n.t) ta.value = n.t;     // 打ち込み中の欄は、書き換えない
+  }
+  // 画面に出ているメモを、データに合わせる（足りなければ作り、無くなったものは消す）。書き込みの描き直しとは別に、必要なときだけ呼ぶ
+  function renderNotes() {
+    const layer = noteLayer(); if (!layer) return;
+    const list = notes[idx] || [], have = {};
+    [...layer.children].forEach(el => { const n = noteById[el.dataset.id]; if (!n || list.indexOf(n) < 0) el.remove(); else have[n.id] = el; });
+    list.forEach(n => { let el = have[n.id]; if (!el) { el = makeNote(n); layer.appendChild(el); } paintNote(el, n); });
+    if (selNote && !list.some(n => n.id === selNote)) selNote = '';
+    if (editNote && !list.some(n => n.id === editNote)) editNote = '';
+  }
+  const noteEl = id => { const l = noteLayer(); return l && [...l.children].find(e => e.dataset.id === id); };
+  // 文字が枠に収まらないときは、高さを足す（隠れて読めなくならないように。小さくはしない）
+  function growNote(n, ta) {
+    const need = ta.scrollHeight;
+    if (need > ta.clientHeight + 1) n.h = clampN(Math.max(n.h, (need + 6) / H), 0.06, 1 - n.y - NOTE_TAIL);
+  }
+  function queueNote(id, patch) {
+    notePatch[id] = Object.assign(notePatch[id] || {}, patch);
+    if (!noteTimer) noteTimer = setTimeout(flushNotes, 60);
+  }
+  function flushNotes() {
+    noteTimer = null;
+    Object.keys(notePatch).forEach(id => { if (noteById[id]) send({ nt: Object.assign({ o: 'm', id: id }, notePatch[id]) }); });
+    notePatch = {};
+  }
+  function applyNote(m) {
+    if (!m || typeof m.id !== 'string') return;
+    if (m.o === 'n') {
+      if (noteById[m.id]) return;
+      const n = { id: m.id, s: m.s, x: m.x, y: m.y, w: m.w, h: m.h, c: m.c, t: String(m.t || '') };
+      (notes[n.s] = notes[n.s] || []).push(n); noteById[n.id] = n;
+    } else if (m.o === 'm') {
+      const n = noteById[m.id]; if (!n) return;
+      ['x', 'y', 'w', 'h', 'c'].forEach(k => { if (typeof m[k] === 'number') n[k] = m[k]; });
+      if (typeof m.t === 'string') n.t = m.t;
+    } else if (m.o === 'd') {
+      const n = noteById[m.id]; if (!n) return;
+      notes[n.s] = (notes[n.s] || []).filter(x => x !== n); delete noteById[n.id];
+    }
+    renderNotes();
+  }
+  function newNote() {
+    if (overviewOn || $('help').classList.contains('on')) return;
+    endEdit();
+    const w = 0.3, h = 0.17;
+    let p = slidePoint(ptr.x, ptr.y);
+    if (p[0] < 0 || p[0] > 1 || p[1] < 0 || p[1] > 1) p = [0.5, 0.45];                     // マウスがスライドの外（まだ動かしていない・黒い余白）のときは、中央
+    const m = { o: 'n', s: idx, id: idPrefix + 'n' + (++noteSeq), x: clampN(p[0] - w / 2, 0, 1 - w), y: clampN(p[1] - h / 2, 0, 1 - h - NOTE_TAIL), w: w, h: h, c: penColor, t: '' };
+    applyNote(m); send({ nt: m }); startEdit(m.id);
+  }
+  function startEdit(id) {
+    const n = noteById[id]; if (!n) return;
+    if (editNote && editNote !== id) endEdit();
+    selNote = id; editNote = id; renderNotes();
+    const el = noteEl(id), ta = el && el.querySelector('.medit'); if (!ta) return;
+    ta.value = n.t; ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
+  }
+  function endEdit() {
+    if (!editNote) return;
+    const id = editNote, n = noteById[id]; editNote = '';
+    const el = noteEl(id), ta = el && el.querySelector('.medit');
+    if (n && !n.t.trim()) { deleteNote(id); return; }                                      // 何も書かずに終えたメモは、残さない
+    if (n && ta) { growNote(n, ta); queueNote(id, { t: n.t, h: n.h }); }
+    if (ta) ta.blur();
+    renderNotes();
+  }
+  function deleteNote(id) {
+    const n = noteById[id]; if (!n) return;
+    if (editNote === id) editNote = '';
+    if (selNote === id) selNote = '';
+    delete notePatch[id];
+    const m = { o: 'd', id: id }; applyNote(m); send({ nt: m });
+  }
+  function selectNote(id) { selNote = id; renderNotes(); }
+  function noteDown(e, id) {
+    if (e.button !== 0) return;
+    e.stopPropagation();                                                                   // 下のスライドへの操作（書き込み・拡大の囲み・クリックで次へ）にしない
+    if (e.target.classList.contains('medit')) return;                                      // 打ち込み中の欄では、カーソルの移動・範囲選択に任せる
+    if (e.target.classList.contains('mdel')) return;
+    if (editNote === id) endEdit();
+    const n = noteById[id]; if (!n) return;
+    selectNote(id);
+    const l = noteLayer(), r = l.getBoundingClientRect();
+    ndrag = { id: id, mode: e.target.classList.contains('mgrip') ? 'size' : 'move', x: e.clientX, y: e.clientY, ox: n.x, oy: n.y, ow: n.w, oh: n.h, rw: r.width || 1, rh: r.height || 1, moved: false };
+    e.preventDefault();
+  }
+  function noteMove(e) {
+    if (!ndrag) return;
+    if (!(e.buttons & 1)) { noteUp(); return; }
+    const d = ndrag, n = noteById[d.id]; if (!n) { ndrag = null; return; }
+    if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 3) d.moved = true;
+    if (!d.moved) return;
+    const dx = (e.clientX - d.x) / d.rw, dy = (e.clientY - d.y) / d.rh;
+    if (d.mode === 'move') { n.x = clampN(d.ox + dx, 0, Math.max(0, 1 - n.w)); n.y = clampN(d.oy + dy, 0, Math.max(0, 1 - n.h - NOTE_TAIL)); queueNote(n.id, { x: n.x, y: n.y }); }
+    else { n.w = clampN(d.ow + dx, 0.08, 1 - n.x); n.h = clampN(d.oh + dy, 0.06, 1 - n.y - NOTE_TAIL); queueNote(n.id, { w: n.w, h: n.h }); }
+    renderNotes();
+  }
+  function noteUp() {
+    if (!ndrag) return;
+    const moved = ndrag.moved; ndrag = null;
+    clearTimeout(noteTimer); flushNotes();
+    if (moved) { suppressClick = true; setTimeout(() => { suppressClick = false; }, 0); }
+  }
+  function recolorNote(remote) {
+    const n = noteById[selNote]; if (!n) return false;
+    n.c = (n.c + 1) % PEN_COLORS.length; queueNote(n.id, { c: n.c }); renderNotes();
+    toast('メモの色: ' + PEN_COLORS[n.c][0]); return true;
+  }
+
   // ---- スライド一覧（G）
   function cloneSlide(src) {
     const c = src.cloneNode(true); c.classList.remove('cur', 'measuring'); c.classList.add('show'); c.removeAttribute('id'); return c;
@@ -400,7 +557,7 @@
   // ---- 発表者ビュー（手元の画面）
   // 発表者ビューの下に出す、キー操作のメモ（キーは、この画面でも、聴衆の画面でも使える。L・Z は、マウスのある画面で働く）
   const PRESENTER_HINT = '<b>→</b>次　<b>←</b>前　<b>数字+Enter</b>そのスライドへ　<b>G</b>スライド一覧　<b>B</b>暗転　<b>W</b>白画面　<b>R</b>画面の比率　<b>F</b>全画面　<b>?</b>操作の一覧'
-    + '<br><b>L</b>レーザーポインター　<b>[</b><b>]</b>大きさ　<b>C</b>色　<b>M</b>ペンの種類　<b>ドラッグ</b>書き込み（Shift 直線・Ctrl 矢印）　<b>U</b>戻す　<b>E</b>消す　<b>S</b>聴衆の画面を保存'
+    + '<br><b>L</b>レーザーポインター　<b>[</b><b>]</b>大きさ　<b>C</b>色　<b>M</b>ペンの種類　<b>ドラッグ</b>書き込み（Shift 直線・Ctrl 矢印）　<b>U</b>戻す　<b>E</b>消す　<b>T</b>メモ書き　<b>S</b>聴衆の画面を保存'
     + '<br><b>Z</b>部分拡大（等倍から）　<b>ドラッグ</b>囲んだ範囲を拡大（L が切れているとき）　<b>ホイール</b>倍率　<b>黄色い枠の縁をドラッグ</b>拡大の位置を動かす'
     + '<br><span class="sub">L が入っていれば、Z との順序に関係なく、ドラッグは書き込み</span>';
   function renderModes() {
@@ -442,7 +599,7 @@
     const p = $('presenter'); if (!p.firstChild) buildPresenter();
     placeClone(p.querySelector('.cur-pane'), slides[idx]);
     placeClone(p.querySelector('.next-pane'), slides[idx + 1]);
-    renderInk();
+    renderInk(); renderNotes();
     const n = slides[idx] && slides[idx].querySelector('.slide-note');
     const box = p.querySelector('.notes'); box.classList.toggle('empty', !n); box.innerHTML = n ? n.innerHTML : '（ノートはありません）';
     $('pcount').textContent = (idx + 1) + ' / ' + slides.length;
@@ -462,7 +619,7 @@
   // 撮る間だけ、レーザーの点・案内・地図・枠を隠す（聴衆に見えない補助表示は、写さない）
   let shotBusy = false;
   const shotStyle = document.createElement('style');
-  shotStyle.textContent = 'body.shot #laser, body.shot #toast, body.shot #hud, body.shot #zmap, body.shot #zframe, body.shot #zsel, body.shot #help, body.shot #diag { visibility: hidden !important; }';
+  shotStyle.textContent = 'body.shot #laser, body.shot #toast, body.shot #hud, body.shot #zmap, body.shot #zframe, body.shot #zsel, body.shot #help, body.shot #diag, body.shot .memo .mgrip, body.shot .memo .mdel { visibility: hidden !important; } body.shot .memo.sel { outline: none !important; }';
   document.head.appendChild(shotStyle);
   async function saveShot() {
     const api = window.pywebview && window.pywebview.api;
@@ -521,7 +678,7 @@
   // ---- 操作
   const HELP = [['→ ↓ Space Enter', '次のスライド'], ['← ↑ BackSpace', '前のスライド'], ['Home / End', '最初 / 最後'], ['数字 + Enter', 'そのスライドへ'],
     ['G / Tab', 'スライド一覧'], ['B / W', '暗転 / 白画面'], ['L', 'レーザーポインターの入切（入れている間、ドラッグで書き込める）'], ['[ / ]', 'ポインター・ペンの大きさ（小さく / 大きく）'], ['C', 'ペンの色'], ['M', 'ペンの種類（ペン・マーカー・直線・矢印）'],
-    ['ドラッグ', '書き込み（Shift: 直線、Ctrl: 矢印）'], ['U / E / Shift+E', '1 本戻す / このスライドを消す / すべて消す'], ['Z', '部分拡大（入れた直後は等倍。L が切れているとき、ドラッグした範囲を拡大。ホイールで倍率 1〜5 倍。拡大中は、枠（発表者ビュー）または右下の地図（1 画面）の縁をドラッグして、位置を動かす）'],
+    ['ドラッグ', '書き込み（Shift: 直線、Ctrl: 矢印）'], ['U / E / Shift+E', '1 本戻す / このスライドを消す / すべて消す'], ['T', 'メモ書き（吹き出し）を、マウスの位置に作る。ドラッグで動かし、右下の角で大きさを変える。ダブルクリックで書き直す。Delete で消す（Esc で打ち込みを終える）'], ['Z', '部分拡大（入れた直後は等倍。L が切れているとき、ドラッグした範囲を拡大。ホイールで倍率 1〜5 倍。拡大中は、枠（発表者ビュー）または右下の地図（1 画面）の縁をドラッグして、位置を動かす）'],
     ['R', '画面の比率を切り替える'], ['F', '全画面の入切'], ['O', '発表者ビューを開く'], ['S', '聴衆の画面を、書き込みごと PNG に保存'], ['P / Shift+P', '印刷 / ノート付きの配布資料'], ['Esc', '閉じる'], ['?', 'この説明']];
   function toggleHelp() {
     const h = $('help'); if (!h.firstChild) h.innerHTML = '<div>' + HELP.map(r => '<div><b>' + r[0] + '</b>' + r[1] + '</div>').join('') + '</div>';
@@ -537,6 +694,7 @@
   }
   function onKey(e) {
     if (e.ctrlKey || e.altKey || e.metaKey) return;
+    if (e.target && e.target.tagName === 'TEXTAREA') return;                                     // メモを打ち込んでいる間は、キー操作にしない
     const k = e.key;
     if ($('help').classList.contains('on')) { if (k === 'Escape' || k === '?' || k === 'Enter') { toggleHelp(); e.preventDefault(); } return; }
     if (overviewOn) {
@@ -569,7 +727,8 @@
     }
     else if (k === 'r' || k === 'R') setRatio(RATIOS[(RATIOS.findIndex(r => r[0] === ratioKey) + 1) % RATIOS.length][0]);
     else if (k === 'm' || k === 'M') cyclePenTool();
-    else if (k === 'c' || k === 'C') cyclePenColor();
+    else if (k === 't' || k === 'T') newNote();
+    else if (k === 'c' || k === 'C') { if (!(selNote && recolorNote())) cyclePenColor(); }
     else if (k === 'u' || k === 'U') undoStroke();
     else if (k === 'e') clearInk(false);
     else if (k === 'E') clearInk(true);
@@ -581,7 +740,8 @@
     else if (k === 'p') printDeck(false);
     else if (k === 'P') printDeck(true);
     else if (k === '?' || k === '/') toggleHelp();
-    else if (k === 'Escape') closeAll();
+    else if (k === 'Escape') { if (selNote) { selNote = ''; renderNotes(); } else closeAll(); }
+    else if ((k === 'Delete') && selNote) deleteNote(selNote);
     else return;
     e.preventDefault();
   }
@@ -590,6 +750,7 @@
   window.Deck = {
     apply: function (s) { if (!s) return; if (typeof s.black === 'string') setScreen(s.black, true); if (typeof s.ratio === 'string' && s.ratio !== ratioKey && RATIOS.some(r => r[0] === s.ratio)) setRatio(s.ratio, true);
       if (s.mk) applyMark(s.mk);
+      if (s.nt) applyNote(s.nt);
       if (typeof s.pc === 'number' && s.pc >= 0 && s.pc < PEN_COLORS.length) penColor = s.pc;
       if (typeof s.pt === 'number' && s.pt >= 0 && s.pt < PEN_TOOLS.length) penTool = s.pt;
       if (typeof s.laser === 'boolean') { laserOn = s.laser; document.body.classList.toggle('laser', laserOn); }              // レーザー（と書き込み）の入切は、両方の画面で同じ
@@ -650,6 +811,14 @@
       if (alone()) { mapActive = Date.now(); setTimeout(drawFrame, 0); }
       document.body.classList.remove('idle'); clearTimeout(idleTimer); idleTimer = setTimeout(() => document.body.classList.add('idle'), 2500);
     });
+    document.addEventListener('mousedown', e => {                                                   // メモの外を押したら、選択を外す（そのクリックで、スライドは進めない）
+      if (!selNote && !editNote) return;
+      if (e.target.closest && e.target.closest('.memo')) return;
+      if (editNote) endEdit();
+      selNote = ''; renderNotes(); suppressClick = true; setTimeout(() => { suppressClick = false; }, 400);
+    }, true);
+    document.addEventListener('mousemove', noteMove);
+    document.addEventListener('mouseup', noteUp);
     $('stage').addEventListener('click', e => { if (suppressClick) { suppressClick = false; return; } if (e.button === 0 && !overviewOn) { if (!zoomOn) next(); } });
     $('screen').addEventListener('click', () => setScreen(''));                                          // 暗転は、クリックでも戻る
     $('stage').addEventListener('contextmenu', e => { e.preventDefault(); prev(); });                       // 右クリック = 前のスライド（書き込みの入切に関わらず、従来どおり）

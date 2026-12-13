@@ -203,6 +203,8 @@ def make_sample_theme(doc_path=None, user_dir=None):
 _MARK_TOOLS = ("pen", "marker", "line", "arrow")
 _COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 _MARK_ID = re.compile(r"^[ap][0-9]{1,6}$")
+_NOTE_ID = re.compile(r"^[ap]n[0-9]{1,6}$")
+NOTE_MAX_CHARS = 2000
 
 
 def _num(v, lo, hi):
@@ -235,6 +237,40 @@ def clean_mark(m):
     if not (_num(m.get("s"), 0, 9999) and m.get("t") in _MARK_TOOLS and isinstance(m.get("c"), str) and _COLOR.match(m["c"]) and _num(m.get("w"), 0.5, 200)):
         return None
     return {"o": "b", "s": int(m["s"]), "id": m["id"], "t": m["t"], "c": m["c"], "w": float(m["w"]), "p": clean}
+
+
+def clean_note(m):
+    """メモ書き（吹き出し）の操作を検査して、安全な形にして返す。正しくなければ None。
+    o: n（作る: s スライド・id・x y w h 位置と大きさ・c ペンの色の番号・t 本文）、m（変える: id と、変えた項目だけ）、d（消す: id）。
+    位置と大きさは、スライド上の 0〜1 の比率。本文は NOTE_MAX_CHARS 字まで（超えた分は切る）。"""
+    if not isinstance(m, dict):
+        return None
+    o = m.get("o")
+    if o not in ("n", "m", "d") or not isinstance(m.get("id"), str) or not _NOTE_ID.match(m["id"]):
+        return None
+    if o == "d":
+        return {"o": "d", "id": m["id"]}
+    out = {"o": o, "id": m["id"]}
+    ranges = {"x": (-0.5, 1.5), "y": (-0.5, 1.5), "w": (0.02, 1.5), "h": (0.02, 1.5)}
+    for key, (lo, hi) in ranges.items():
+        if key in m:
+            if not _num(m[key], lo, hi):
+                return None
+            out[key] = float(m[key])
+    if "c" in m:
+        if not (isinstance(m["c"], int) and not isinstance(m["c"], bool) and 0 <= m["c"] <= 9):
+            return None
+        out["c"] = m["c"]
+    if "t" in m:
+        if not isinstance(m["t"], str):
+            return None
+        out["t"] = m["t"][:NOTE_MAX_CHARS]
+    if o == "n":
+        if not (_num(m.get("s"), 0, 9999) and all(k in out for k in ("x", "y", "w", "h", "c"))):
+            return None
+        out["s"] = int(m["s"])
+        out.setdefault("t", "")
+    return out
 
 
 class _Bridge:
@@ -539,6 +575,9 @@ class DeckHost:
         mk = clean_mark(state.get("mk")) if "mk" in state else None
         if mk is not None:
             safe["mk"] = mk
+        nt = clean_note(state.get("nt")) if "nt" in state else None
+        if nt is not None:
+            safe["nt"] = nt
         for key, hi in (("pc", 9), ("pt", 3)):
             val = state.get(key)
             if isinstance(val, int) and not isinstance(val, bool) and 0 <= val <= hi:

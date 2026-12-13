@@ -112,3 +112,22 @@ body.presenter #screen { display: none !important; }              /* 暗転は�
   #printroot .page .note { position: absolute; left: 0; right: 0; font: 13pt/1.6 "Yu Gothic UI", sans-serif; color: #000; white-space: pre-wrap; }
 }
 #printroot { display: none; }
+
+/* メモ書き（吹き出し）。スライドと同じ座標（高さ 720px）で組む。不透明で、下のスライドを隠す */
+.memos { position: absolute; inset: 0; z-index: 6; pointer-events: none; }
+.memo { position: absolute; box-sizing: border-box; pointer-events: auto; cursor: move; user-select: none; background: var(--mf, #fffdf2); color: #1f2328;
+  border: 3px solid var(--mc, #e5302a); border-radius: 16px; box-shadow: 0 6px 18px rgba(0, 0, 0, .28);
+  font: 26px/1.45 "Yu Gothic UI", "Meiryo", sans-serif; }
+.memo .mtext, .memo .medit { box-sizing: border-box; width: 100%; height: 100%; margin: 0; padding: 10px 16px; border: 0; background: transparent; color: inherit; font: inherit;
+  white-space: pre-wrap; overflow-wrap: anywhere; overflow: hidden; }
+.memo .medit { display: none; resize: none; outline: none; cursor: text; user-select: text; }
+.memo.editing .mtext { display: none; }
+.memo.editing .medit { display: block; }
+.memo.editing { cursor: auto; }
+.memo .mtail { position: absolute; left: 26px; top: 100%; margin-top: -3px; width: 30px; height: 24px; overflow: visible; pointer-events: none; }
+.memo .mtail path.f { fill: var(--mf, #fffdf2); stroke: none; }
+.memo .mtail polyline { fill: none; stroke: var(--mc, #e5302a); stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
+.memo .mgrip, .memo .mdel { display: none; position: absolute; width: 30px; height: 30px; box-sizing: border-box; }
+.memo.sel { outline: 3px dashed rgba(31, 111, 235, .85); outline-offset: 4px; }
+.memo.sel .mgrip { display: block; right: -3px; bottom: -3px; cursor: nwse-resize; border-right: 8px solid var(--mc, #e5302a); border-bottom: 8px solid var(--mc, #e5302a); border-bottom-right-radius: 14px; }
+.memo.sel .mdel { display: block; right: -14px; top: -14px; width: 28px; height: 28px; border-radius: 50%; background: #d1242f; color: #fff; font: 700 20px/28px sans-serif; text-align: center; cursor: pointer; }
