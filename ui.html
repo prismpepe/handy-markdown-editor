@@ -64,7 +64,8 @@ select, input[type=number] { font: inherit; color: var(--fg); background: var(--
 #side { width: 260px; min-width: 160px; background: var(--side);
   border-right: 1px solid var(--border); display: flex; flex-direction: column; }
 #side.hidden { display: none; }
-#side h2 { margin: 0; padding: 8px 10px 0; font-size: 12px; color: var(--muted); font-weight: 600; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#side h2 { margin: 0; padding: 8px 10px 0; font-size: 12px; color: var(--muted); font-weight: 600; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; }
+#bExplorer { font-size: 11px; padding: 0 6px; font-weight: 400; }
 #folder { padding: 4px 10px 6px; color: var(--muted); font-size: 12px; word-break: break-all;
   border-bottom: 1px solid var(--border); }
 #filter { margin: 8px; padding: 5px 8px; font: inherit; color: var(--fg); background: var(--bg);
@@ -495,7 +496,6 @@ select, input[type=number] { font: inherit; color: var(--fg); background: var(--
   <button id="bTemplate" title="テンプレートから、新しい文書を作る（欄を埋めると、変数のないふつうの Markdown ができる）">📋 テンプレート</button>
   <button id="bFolder" title="Ctrl+Shift+O">📁 フォルダーを開く</button>
   <button id="bOpen" title="Ctrl+O">📄 ファイルを開く</button>
-  <button id="bExplorer" title="いま使っているフォルダーを、エクスプローラーで開きます（Ctrl+Shift+E）">🗂</button>
   <span class="sep"></span>
   <button id="bSave" title="Ctrl+S">💾 保存</button>
   <button id="bSaveAs" title="Ctrl+Shift+S">名前を付けて保存</button>
@@ -515,7 +515,7 @@ select, input[type=number] { font: inherit; color: var(--fg); background: var(--
 <div id="msg" hidden></div>
 <div id="body">
   <aside id="side">
-    <h2><span>フォルダー</span><span id="treeBtns" hidden><button id="treeOpen" title="一覧のフォルダを、すべて開きます（本文検索の結果でも使えます）">すべて開く</button><button id="treeClose" title="一覧のフォルダを、すべて閉じます（本文検索の結果でも使えます）">すべて閉じる</button></span></h2>
+    <h2><span>フォルダー <button id="bExplorer" title="いま使っているフォルダーを、エクスプローラーで開きます（Ctrl+Shift+E）">🗂 エクスプローラー</button></span><span id="treeBtns" hidden><button id="treeOpen" title="一覧のフォルダを、すべて開きます（本文検索の結果でも使えます）">すべて開く</button><button id="treeClose" title="一覧のフォルダを、すべて閉じます（本文検索の結果でも使えます）">すべて閉じる</button></span></h2>
     <div id="folder">未選択（「フォルダーを開く」で選びます）</div>
     <div id="bodyRow">
       <label title="ファイル名ではなく、ファイルの中身（本文）を、フォルダー全体から探します"><input id="bodySearch" type="checkbox"> 本文を探す</label>
