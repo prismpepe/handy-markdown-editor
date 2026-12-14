@@ -58,15 +58,16 @@ def wait(code, timeout=15):
 
 
 def paste_event(types):
-    """貼り付けのイベントを、編集欄へ送る。types: 'image'（画像だけ）/ 'both'（文字と画像）/ 'text'（文字だけ）。"""
+    """貼り付けのイベントを、編集欄へ送る。types: 'image'（画像だけ）/ 'imagehtml'（画像と HTML。Web ページや Office の画像）/ 'both'（文字と画像）/ 'text'（文字だけ）。"""
     code = """(() => {
       const dt = new DataTransfer();
       if (%s) dt.items.add(new File([new Uint8Array([1, 2, 3])], 'a.png', { type: 'image/png' }));
       if (%s) dt.setData('text/plain', 'ABC');
+      if (%s) dt.setData('text/html', '<img src="x.png">');
       const ev = new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true });
       cm.getInputField().dispatchEvent(ev);
       return ev.defaultPrevented;
-    })()""" % ('true' if types in ('image', 'both') else 'false', 'true' if types in ('text', 'both') else 'false')
+    })()""" % ('true' if types in ('image', 'both', 'imagehtml') else 'false', 'true' if types in ('text', 'both') else 'false', 'true' if types == 'imagehtml' else 'false')
     return js(code)
 
 
@@ -120,6 +121,7 @@ def drive():
     check("文字だけのときも、文字が貼り付く", js("cm.getValue()"), 'ABCABC')
     check("この2回では、画像の貼り付けは、呼ばれていない", js("window._calls"), 0)
     check("画像だけのときは、呼ばれる", (paste_event('image'), time.sleep(.3), js("window._calls"))[2], 1)
+    check("画像と HTML だけ（Web ページ・Office からコピーした画像）のときも、画像として呼ばれる", (paste_event('imagehtml'), time.sleep(.3), js("window._calls"))[2], 2)
     js("pasteImage = window._orig; null")
 
     # --- 貼り付けボタン（文字が無く、画像があるとき）
