@@ -55,7 +55,7 @@ import snippets
 from sanitize import sanitize
 
 APP_NAME = "Handy Markdown Editor"
-APP_VERSION = "1.29.1"         # ウィンドウのタイトルなどに出すバージョン。ここだけ書き換える
+APP_VERSION = "1.29.2"         # ウィンドウのタイトルなどに出すバージョン。ここだけ書き換える
 APP_TITLE = f"{APP_NAME} v{APP_VERSION}"
 MD_EXTENSIONS = (".md", ".markdown", ".mdown", ".mkd")
 PROG_ID = "MarkdownEditor.File"
@@ -72,6 +72,10 @@ OPEN_EXTENSIONS = (
     ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".rtf",
     ".odt", ".ods", ".odp", ".txt", ".csv", ".tsv",
     ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp",
+    ".zip", ".7z", ".rar",                      # 圧縮（メールの添付など。開いても中身が見えるだけ）
+    ".eml", ".msg",                             # メール
+    ".mp3", ".wav", ".mp4", ".mov",             # 音声・動画
+    ".vsdx", ".dwg", ".ppsx",                   # 図表・図面・スライドショー（マクロなし）
 )
 # ブロック要素のうち、プレビューと編集の位置合わせに使うもの
 LINE_TOKENS = {"paragraph_open", "heading_open", "bullet_list_open", "ordered_list_open",

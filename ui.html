@@ -3428,7 +3428,7 @@ $('preview').addEventListener('click', async e => {
     if (p) { if (e.ctrlKey || e.metaKey) await openInNewWindow(p); else await openPath(p); return; }          // Ctrl+クリック: 新しいウィンドウで開く
     // Markdown 以外（PDF・Word など）は、関連づけられたアプリで開く
     const r = await api.open_local(doc.path, href);
-    if (r && r.error) status(r.error, true);
+    if (r && r.error) status(r.error, true, 15000);          // 開けない理由は、読めるよう長く出す
   }
 });
 
