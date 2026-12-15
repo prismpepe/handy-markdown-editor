@@ -110,7 +110,14 @@ select, input[type=number] { font: inherit; color: var(--fg); background: var(--
 #split { flex: 0 0 6px; cursor: col-resize; background: var(--border); }
 #split:hover, #split.drag { background: var(--accent); }
 #previewPane { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-#pscroll { flex: 1; overflow: auto; }
+#pscroll { flex: 1; overflow: auto; position: relative; }
+/* 対応する場所の目印。プレビューの外（#pscroll の直下）に置くので、書き出し・印刷には入らない */
+.pvmark { position: absolute; pointer-events: none; z-index: 2; border-radius: 3px; box-shadow: inset 3px 0 0 var(--accent); background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.pvmark.hov { box-shadow: inset 3px 0 0 color-mix(in srgb, var(--accent) 55%, transparent); background: color-mix(in srgb, var(--accent) 5%, transparent); }
+.pv-hover-line { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.pv-jump-line { background: color-mix(in srgb, #e3b341 35%, transparent); }
+.pv-jump-hit { background: color-mix(in srgb, #e3b341 70%, transparent); border-radius: 2px; }
+#pinBtn { padding: 0 8px; }
 #preview { padding: 16px 24px 64px; }
 /* 編集ボタンは、編集欄の左に縦に並べる（編集・書式・リスト・ブロックの順）。高さが足りなければ 2 列にし（fitRail）、それでも足りなければ、この列の中だけスクロールする */
 #edwrap { flex: 1; min-height: 0; display: flex; }
@@ -459,6 +466,7 @@ select, input[type=number] { font: inherit; color: var(--fg); background: var(--
 #fdlg button.primary { background: var(--accent); border-color: var(--accent); color: #fff; padding: 6px 18px; }
 
 @media print {
+  #pvMarks { display: none !important; }
   :root { --bg: #fff; --fg: #000; --muted: #444; --side: #f2f2f2; --border: #999; --accent: #0645ad;
     --code: #f2f2f2; --head: #000; --danger: #b00;
     --t-kw: #0033b3; --t-str: #067d17; --t-com: #5c6370; --t-num: #9c4a00; --t-fn: #6639ba; --t-bi: #0b6e99; --t-var: #a8350f; --t-del: #b3261e; --t-ins: #1a7f37; }
@@ -637,7 +645,7 @@ select, input[type=number] { font: inherit; color: var(--fg); background: var(--
           <button id="bPrint" title="Ctrl+P">🖨 印刷／PDF</button>
           <button id="bHtml" title="いま書いている文書を、1つで完結する HTML ファイルに書き出す（図・グラフ・数式も入ります）">🌐 HTML</button>
         </span></div>
-        <div id="pscroll"><div id="preview"></div></div>
+        <div id="pscroll"><div id="preview"></div><div id="pvMarks"><div id="pvCur" class="pvmark" hidden></div><div id="pvHov" class="pvmark hov" hidden></div></div></div>
       </div>
     </div>
     <div id="status">
@@ -647,6 +655,7 @@ select, input[type=number] { font: inherit; color: var(--fg); background: var(--
       <span>文字コード <select id="selEnc"></select></span>
       <button id="autoBtn" title="自動保存（下書き）の設定を開きます">💾 自動保存 …</button>
       <button id="lintBtn" title="Markdown の問題を検査します（一覧を開く・閉じる）">問題 …</button>
+      <button id="pinBtn" hidden title="プレビューをダブルクリックして編集欄を開いたので、編集欄をスクロールしても、プレビューは動きません。編集すると、また合わせます。ここを押すと、すぐ合わせ直します">📌 プレビューを固定中</button>
       <span id="smsg"></span>
     </div>
   </div>
@@ -879,11 +888,12 @@ async function updatePreview(resetScroll) {
   applyCachedVega();
   const mathDone = renderMath(seq);
   pv.scrollTop = keep;
+  scheduleMarks();
   const followed = followCursor;
   placeBy = followed ? 'cursor' : 'top';
   if (resetScroll) { followCursor = false; pv.scrollTop = 0; }
   else if (followCursor) { followCursor = false; previewToCursor(); }
-  previewSettled = Promise.all([mathDone, renderDiagrams(seq), renderVega(seq)]).catch(() => {});      // HTML の書き出しが、描画の完了を待つために使う
+  previewSettled = Promise.all([mathDone, renderDiagrams(seq), renderVega(seq)]).catch(() => {}).then(scheduleMarks);      // HTML の書き出しが、描画の完了を待つために使う
   // 図・数式が描かれると、プレビューの高さが変わる。編集欄のスクロールに合わせていたなら、描き終えたあとで合わせ直す
   if (!resetScroll) previewSettled.then(() => { if (seq === renderSeq && edScrollAt > pvUserAt && !followed) syncFromTop(); });
 }
@@ -1159,18 +1169,18 @@ let edScrollAt = 0, pvUserAt = 0, placeBy = 'top', placeRaf = 0;
 // （最下端や最上端で、プレビューが取り残される）。自分でプレビューをスクロールしていなければ、読み込みのたびに、合わせ直す
 // 編集欄に合わせているのに、利用者の操作でなく、プレビューが動いたとき（画像の読み込み・再描画・履歴の復元などで起きる）は、元の位置へ戻す。
 // 自分でスクロールしている間（ホイール・つまみのドラッグ・キー操作の直後）は、何もしない
-let pvDragging = false, driftRaf = 0;
+let pvDragging = false, driftRaf = 0, pvPinned = false;
 function onPreviewDrift() {
-  if (prefs.view === 'edit' || pvDragging || pvUserAt > edScrollAt || Date.now() - pvUserAt < 1500) return;
+  if (pvPinned || prefs.view === 'edit' || pvDragging || pvUserAt > edScrollAt || Date.now() - pvUserAt < 1500) return;
   if (placeBy === 'cursor') previewToCursor(); else syncFromTop();
 }
 function replaceAfterLoad() {
-  if (prefs.view === 'edit' || pvUserAt > edScrollAt) return;
+  if (pvPinned || prefs.view === 'edit' || pvUserAt > edScrollAt) return;
   cancelAnimationFrame(placeRaf);
   placeRaf = requestAnimationFrame(() => { if (placeBy === 'cursor') previewToCursor(); else syncFromTop(); });
 }
 function syncFromTop() {                       // 編集側のスクロールにプレビューを合わせる
-  if (prefs.view === 'edit') return;
+  if (prefs.view === 'edit' || pvPinned) return;
   const si = cm.getScrollInfo(), y = si.top, top = cm.lineAtHeight(y, 'local'), pv = $('pscroll');
   let t = y <= 0 ? 0 : previewYForLine(top + fracInLine(top, y));     // 編集欄が最上端なら、プレビューも最上端
   // 編集欄の最後の 1 画面分では、先頭行の対応だけだと、プレビューが末尾まで届かない（最後の要素が上端までしか来ない）。
@@ -1186,6 +1196,92 @@ function syncFromTop() {                       // 編集側のスクロールに
 function previewToCursor() {                   // 打鍵中は、書いている場所をプレビューに出す
   const pv = $('pscroll'), c = cm.getCursor();
   pv.scrollTop = Math.max(0, previewYForLine(c.line + fracInLine(c.line, cm.cursorCoords(c, 'local').top)) - pv.clientHeight * 0.3);
+}
+
+// ---- プレビューと編集欄の対応づけ（ダブルクリックで、編集欄の該当の場所を開く／対応する場所の目印）
+// プレビューのブロックが、元の文書の何行目から何行目かを返す（次の目印の手前まで。後ろの空行は含めない）
+function blockRange(el) {
+  const start = +el.dataset.line, last = cm.lineCount() - 1;
+  let next = Infinity;
+  for (const e of document.querySelectorAll('#preview [data-line]')) { const l = +e.dataset.line; if (l > start && l < next) next = l; }
+  let end = next === Infinity ? last : Math.min(last, next - 1);
+  while (end > start && !cm.getLine(end).trim()) end--;
+  return [Math.min(start, last), end];
+}
+function setPinned(on) {
+  pvPinned = !!on; $('pinBtn').hidden = !pvPinned;
+}
+// クリックした場所の言葉を、元の文書の該当ブロックの中から探し、その位置にカーソルを置く。見つからなければ、ブロックの先頭
+function jumpToSource(el, x, y) {
+  if (prefs.view === 'preview') setView('split');            // 編集欄が隠れているときは、開く
+  const [s, e] = blockRange(el);
+  const src = cm.getRange({ line: s, ch: 0 }, { line: e, ch: cm.getLine(e).length });
+  let hit = null, cursorIdx = 0;
+  const rng = document.caretRangeFromPoint && document.caretRangeFromPoint(x, y);
+  if (rng && rng.startContainer.nodeType === 3 && el.contains(rng.startContainer)) {
+    const t = rng.startContainer.data, o = rng.startOffset;
+    const before = document.createRange(); before.setStart(el, 0); before.setEnd(rng.startContainer, o);
+    const total = (el.textContent || '').length || 1, est = before.toString().length / total * src.length;     // ブロック全体の中の、おおよその位置
+    for (const w of [10, 6, 4, 2, 1]) {
+      const a = Math.max(0, o - (w >> 1)), word = t.substr(a, w);
+      if (!word.trim()) continue;
+      let best = -1;
+      for (let from = 0, i; (i = src.indexOf(word, from)) >= 0; from = i + 1) if (best < 0 || Math.abs(i - est) < Math.abs(best - est)) best = i;
+      if (best >= 0) { hit = [best, best + word.length]; cursorIdx = best + Math.min(word.length, Math.max(0, o - a)); break; }
+    }
+  }
+  const base = cm.indexFromPos({ line: s, ch: 0 });
+  const cur = hit ? cm.posFromIndex(base + cursorIdx) : { line: s, ch: 0 };
+  setPinned(true);                                           // 編集欄を動かしても、プレビューは、いまの位置のまま
+  cm.focus(); cm.setCursor(cur);
+  cm.scrollTo(null, Math.max(0, cm.cursorCoords(cur, 'local').top - cm.getScrollInfo().clientHeight * 0.35));
+  const marks = [];
+  cm.operation(() => {
+    cm.addLineClass(cur.line, 'background', 'pv-jump-line');
+    if (hit) marks.push(cm.markText(cm.posFromIndex(base + hit[0]), cm.posFromIndex(base + hit[1]), { className: 'pv-jump-hit' }));
+  });
+  setTimeout(() => { cm.removeLineClass(cur.line, 'background', 'pv-jump-line'); marks.forEach(m => m.clear()); }, 1800);
+}
+function previewElForLine(line) {                            // 編集欄の行に対応する、プレビューのもっとも内側のブロック
+  let best = null;
+  for (const el of document.querySelectorAll('#preview [data-line]')) {
+    const l = +el.dataset.line;
+    if (l <= line && (!best || l >= +best.dataset.line) && el.getClientRects().length) best = el;
+  }
+  return best;
+}
+function placeMark(box, el) {
+  if (!el || !el.isConnected) { box.hidden = true; return; }
+  const pv = $('pscroll'), pr = pv.getBoundingClientRect(), r = el.getBoundingClientRect();
+  if (!r.width && !r.height) { box.hidden = true; return; }
+  box.style.top = (r.top - pr.top + pv.scrollTop) + 'px'; box.style.left = (r.left - pr.left + pv.scrollLeft) + 'px';
+  box.style.width = r.width + 'px'; box.style.height = r.height + 'px'; box.hidden = false;
+}
+let marksRaf = 0, pvHoverEl = null, hoverRange = null;
+function scheduleMarks() { if (!marksRaf) marksRaf = requestAnimationFrame(() => { marksRaf = 0; updatePvMarks(); }); }
+function updatePvMarks() {
+  let cur = null;
+  if (prefs.view !== 'edit') {
+    const line = cm.getCursor().line;
+    if (cm.getLine(line).trim()) {                          // 空行は、どのブロックにも属さない
+      const el = previewElForLine(line);
+      if (el) { const [s, e] = blockRange(el); if (line >= s && line <= e) cur = el; }
+    }
+  }
+  placeMark($('pvCur'), cur);
+  placeMark($('pvHov'), prefs.view === 'edit' ? null : pvHoverEl);
+}
+function setHover(el) {                                      // プレビューでマウスを乗せたブロックを、編集欄でも目印にする
+  if (el === pvHoverEl) return;
+  cm.operation(() => {
+    if (hoverRange) for (let l = hoverRange[0]; l <= hoverRange[1]; l++) cm.removeLineClass(l, 'background', 'pv-hover-line');
+    hoverRange = null; pvHoverEl = el;
+    if (el && el.isConnected && prefs.view !== 'edit' && prefs.view !== 'preview') {
+      const [s, e] = blockRange(el); hoverRange = [s, Math.min(e, s + 300)];
+      for (let l = hoverRange[0]; l <= hoverRange[1]; l++) cm.addLineClass(l, 'background', 'pv-hover-line');
+    }
+  });
+  scheduleMarks();
 }
 
 // ---- プレビューの倍率
@@ -1498,7 +1594,7 @@ async function confirmDiscard() {
 }
 
 function loadIntoEditor(text) {
-  pvUserAt = 0;                                    // 開き直した文書は、プレビューを、編集欄に合わせる
+  pvUserAt = 0; setPinned(false);                  // 開き直した文書は、プレビューを、編集欄に合わせる
   cm.setValue(text); cm.clearHistory(); cm.markClean(); doc.metaDirty = false;
   cm.setCursor({ line: 0, ch: 0 }); cm.scrollTo(0, 0);
   applyDocMeta(); updateDirty(); updateCounters(); updatePreview(true); renderList();
@@ -3300,10 +3396,10 @@ document.addEventListener('DOMContentLoaded', () => {
     pasteImage();
   });
   cm.on('dragover', (c, e) => { if (isFileDrag(e)) e.codemirrorIgnore = true; });
-  cm.on('change', () => { followCursor = true; schedulePreview(); updateDirty(); scheduleCounters(); lintEdited(); });
+  cm.on('change', () => { setPinned(false); followCursor = true; schedulePreview(); updateDirty(); scheduleCounters(); lintEdited(); });
   cm.on('gutterClick', (c, line, gutter) => { if (gutter === 'lint-gutter') lintFromGutter(line); });
-  cm.on('cursorActivity', scheduleCounters);
-  cm.on('scroll', () => { edScrollAt = Date.now(); if (!followCursor) placeBy = 'top'; syncFromTop(); });
+  cm.on('cursorActivity', () => { scheduleCounters(); scheduleMarks(); });
+  cm.on('scroll', () => { if (pvPinned) return; edScrollAt = Date.now(); if (!followCursor) placeBy = 'top'; syncFromTop(); });
   ['load', 'error'].forEach(t => $('preview').addEventListener(t, e => { if (e.target && e.target.tagName === 'IMG') replaceAfterLoad(); }, true));
   ['wheel', 'mousedown', 'touchstart', 'keydown'].forEach(t => $('pscroll').addEventListener(t, () => { pvUserAt = Date.now(); }, { capture: true, passive: true }));
   $('pscroll').addEventListener('mousedown', () => { pvDragging = true; pvUserAt = Date.now(); }, { capture: true, passive: true });
@@ -3312,6 +3408,16 @@ document.addEventListener('DOMContentLoaded', () => {
   finder = MdFind.create(cm, { bar: $('find'), rrow: $('rrow'), q: $('fq'), r: $('fr'), cs: $('fCase'), re: $('fRegex'), count: $('fCount') });
   cm.getWrapperElement().addEventListener('contextmenu', editorMenu);
   $('pscroll').addEventListener('contextmenu', previewMenu);
+  $('pscroll').addEventListener('dblclick', e => {
+    if (!e.target.closest || e.target.closest('a, button, input, textarea, select, summary, video, audio, .vega-actions, .math-error')) return;
+    const el = e.target.closest('#preview [data-line]'); if (!el) return;
+    e.preventDefault(); getSelection().removeAllRanges();
+    jumpToSource(el, e.clientX, e.clientY);
+  });
+  $('pscroll').addEventListener('mousemove', e => { setHover(e.target.closest ? e.target.closest('#preview [data-line]') : null); });
+  $('pscroll').addEventListener('mouseleave', () => setHover(null));
+  $('pinBtn').onclick = () => { setPinned(false); syncFromTop(); };
+  if (window.ResizeObserver) new ResizeObserver(scheduleMarks).observe($('preview'));
   updateEditButtons();
 });
 
