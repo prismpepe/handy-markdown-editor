@@ -6,6 +6,7 @@
 設定の置き場所は一時フォルダーへ向ける。
 """
 import json
+import re
 import os
 import sys
 import tempfile
@@ -186,6 +187,11 @@ def run():
     time.sleep(0.8)
     check("メニューで固定を解除しても、プレビューの表示位置は戻らない", js("Math.abs(document.getElementById('pscroll').scrollTop - %s) < 2" % pv1), True)
     check("プレビューの文字は、選べる（user-select）", js("getComputedStyle(document.querySelector('#preview p')).userSelect"), "text")
+    js("window.__dk = null; buildDeckHtml({ theme: 'default', title: 't', ratio: '16:9', assets: { css: '', js: '' } }).then(h => { window.__dk = h && h.html; }).catch(e => { window.__dk = 'ERR ' + e; })")
+    time.sleep(3)
+    dk = js("window.__dk")
+    check("スライドショーの HTML を組み立てられ、本文（.md-body）の規則に user-select が入っていない", [bool(dk) and not str(dk).startswith("ERR"), bool(re.search(r"\.md-body[^{}]*\{[^}]*user-select", str(dk)))], [True, False])
+    check("選べる設定は、HTML 書き出し・スライドショーへ写る CSS に入らない（スライドショーで、ドラッグが文字の選択になるため）", js("/user-select/.test(collectExportCss())"), False)
     SEL_MENU = """(() => { document.activeElement && document.activeElement.blur(); const p = [...document.querySelectorAll('#preview p')].find(p => p.textContent.includes('ユニーク3キー')); const r = document.createRange(); r.selectNodeContents(p); const s = getSelection(); s.removeAllRanges(); s.addRange(r);
       previewMenu({ preventDefault() {}, clientX: 300, clientY: 300 }); return JSON.stringify([...document.querySelectorAll('#ctx .citem')].map(b => [b.firstChild.textContent, b.disabled])); })()"""
     names = [x[0] for x in json.loads(js(SEL_MENU))]
