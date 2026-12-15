@@ -118,7 +118,7 @@ select, input[type=number] { font: inherit; color: var(--fg); background: var(--
 .pv-jump-line { background: color-mix(in srgb, #e3b341 35%, transparent); }
 .pv-jump-hit { background: color-mix(in srgb, #e3b341 70%, transparent); border-radius: 2px; }
 #pinBtn { padding: 0 8px; }
-#preview { padding: 16px 24px 64px; }
+#preview { padding: 16px 24px 64px; user-select: text; }   /* pywebview 既定の選択禁止を、プレビューだけ外す（コピーできるように） */
 /* 編集ボタンは、編集欄の左に縦に並べる（編集・書式・リスト・ブロックの順）。高さが足りなければ 2 列にし（fitRail）、それでも足りなければ、この列の中だけスクロールする */
 #edwrap { flex: 1; min-height: 0; display: flex; }
 #edbox { flex: 1; min-width: 0; display: flex; flex-direction: column; }
@@ -655,7 +655,7 @@ select, input[type=number] { font: inherit; color: var(--fg); background: var(--
       <span>文字コード <select id="selEnc"></select></span>
       <button id="autoBtn" title="自動保存（下書き）の設定を開きます">💾 自動保存 …</button>
       <button id="lintBtn" title="Markdown の問題を検査します（一覧を開く・閉じる）">問題 …</button>
-      <button id="pinBtn" hidden title="プレビューをダブルクリックして編集欄を開いたので、編集欄をスクロールしても、プレビューは動きません。編集すると、また合わせます。ここを押すと、すぐ合わせ直します">📌 プレビューを固定中</button>
+      <button id="pinBtn" hidden title="プレビューをダブルクリックして編集欄を開いたので、編集欄をスクロールしても、プレビューは動きません。編集すると、また合わせます。ここを押すと固定を解きます（今の表示位置は動きません）">📌 プレビューを固定中</button>
       <span id="smsg"></span>
     </div>
   </div>
@@ -3337,7 +3337,7 @@ function previewMenu(e) {
   showCtx(e.clientX, e.clientY, [
     ...(text ? [{ label: 'コピー', key: 'Ctrl+C', run: () => api.clipboard_set(text) }, '-'] : []),
     { label: 'プレビューを固定', disabled: pvPinned, run: () => { setPinned(true); status('プレビューを固定しました（編集欄をスクロールしても動きません。文字を入力すると解けます）', false, 4000); } },
-    { label: 'プレビューの固定を解除', disabled: !pvPinned, run: () => { setPinned(false); syncFromTop(); status('プレビューの固定を解除しました', false, 3000); } },
+    { label: 'プレビューの固定を解除', disabled: !pvPinned, run: () => { setPinned(false); status('プレビューの固定を解除しました', false, 3000); } },   // 画面下部のボタンと同じく、今の表示位置は動かさない
   ]);
 }
 
@@ -3418,7 +3418,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   $('pscroll').addEventListener('mousemove', e => { setHover(e.target.closest ? e.target.closest('#preview [data-line]') : null); });
   $('pscroll').addEventListener('mouseleave', () => setHover(null));
-  $('pinBtn').onclick = () => { setPinned(false); syncFromTop(); };
+  $('pinBtn').onclick = () => { setPinned(false); };
   if (window.ResizeObserver) new ResizeObserver(scheduleMarks).observe($('preview'));
   updateEditButtons();
 });

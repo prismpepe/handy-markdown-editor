@@ -176,7 +176,17 @@ def run():
     js("[...document.querySelectorAll('#ctx .citem')][1].click()")
     time.sleep(0.3)
     check("メニューの「プレビューの固定を解除」で、解除される", js("[pvPinned, document.getElementById('pinBtn').hidden]"), [False, True])
-    SEL_MENU = """(() => { document.body.style.userSelect = 'text'; document.activeElement && document.activeElement.blur(); const p = [...document.querySelectorAll('#preview p')].find(p => p.textContent.includes('ユニーク3キー')); const r = document.createRange(); r.selectNodeContents(p); const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+    # 固定中に編集欄だけ動かしてから、メニューで解除しても、プレビューの表示位置は戻らない
+    js("setPinned(true); document.getElementById('pscroll').scrollTop = 400")
+    time.sleep(0.4)
+    pv1 = js("document.getElementById('pscroll').scrollTop")
+    js("cm.scrollTo(null, 0)")
+    time.sleep(0.5)
+    js("previewMenu({ preventDefault() {}, clientX: 300, clientY: 300 }); [...document.querySelectorAll('#ctx .citem')][1].click()")
+    time.sleep(0.8)
+    check("メニューで固定を解除しても、プレビューの表示位置は戻らない", js("Math.abs(document.getElementById('pscroll').scrollTop - %s) < 2" % pv1), True)
+    check("プレビューの文字は、選べる（user-select）", js("getComputedStyle(document.querySelector('#preview p')).userSelect"), "text")
+    SEL_MENU = """(() => { document.activeElement && document.activeElement.blur(); const p = [...document.querySelectorAll('#preview p')].find(p => p.textContent.includes('ユニーク3キー')); const r = document.createRange(); r.selectNodeContents(p); const s = getSelection(); s.removeAllRanges(); s.addRange(r);
       previewMenu({ preventDefault() {}, clientX: 300, clientY: 300 }); return JSON.stringify([...document.querySelectorAll('#ctx .citem')].map(b => [b.firstChild.textContent, b.disabled])); })()"""
     names = [x[0] for x in json.loads(js(SEL_MENU))]
     check("文字を選んでいるときだけ、「コピー」が先頭に出る", names, ["コピー", "プレビューを固定", "プレビューの固定を解除"])
