@@ -157,11 +157,30 @@ def run():
     js("""(() => { const p = [...document.querySelectorAll('#preview p')].find(p => p.textContent.includes('ユニーク22キー'));
       p.dispatchEvent(new MouseEvent('mousemove', { bubbles: true })); })()""")
     time.sleep(0.4)
-    check("プレビューでマウスを乗せたブロックを、編集欄でも目印にする", js("document.querySelectorAll('.CodeMirror .pv-hover-line').length") >= 1, True)
+    check("プレビューでマウスを乗せたブロックを、編集欄でも目印にする", js("(() => { let n = 0; for (let l = 0; l < cm.lineCount(); l++) if ((cm.lineInfo(l).bgClass || '').includes('pv-hover-line')) n++; return n; })()") >= 1, True)   # 画面の外の行は、DOM に無いので、行の情報で数える
     check("乗せたブロックにも、目印が出る", js("!document.getElementById('pvHov').hidden"), True)
     js("document.getElementById('pscroll').dispatchEvent(new MouseEvent('mouseleave'))")
     time.sleep(0.3)
-    check("マウスが外れると、どちらの目印も消える", js("[document.querySelectorAll('.pv-hover-line').length, document.getElementById('pvHov').hidden]"), [0, True])
+    check("マウスが外れると、どちらの目印も消える", js("[(() => { let n = 0; for (let l = 0; l < cm.lineCount(); l++) if ((cm.lineInfo(l).bgClass || '').includes('pv-hover-line')) n++; return n; })(), document.getElementById('pvHov').hidden]"), [0, True])
+
+    # ---- プレビューの右クリックメニュー（固定／固定を解除）
+    MENU = "(() => { previewMenu({ preventDefault() {}, clientX: 300, clientY: 300 }); return JSON.stringify([...document.querySelectorAll('#ctx .citem')].map(b => [b.firstChild.textContent, b.disabled])); })()"
+    js("setPinned(false); window.getSelection().removeAllRanges()")
+    check("固定していないとき: 「固定」が使え、「固定を解除」は使えない（コピー・すべて選択は出ない）",
+          json.loads(js(MENU)), [["プレビューを固定", False], ["プレビューの固定を解除", True]])
+    js("[...document.querySelectorAll('#ctx .citem')][0].click()")
+    time.sleep(0.3)
+    check("メニューの「プレビューを固定」で、固定される", js("[pvPinned, !document.getElementById('pinBtn').hidden]"), [True, True])
+    check("固定しているとき: 「固定」は使えず、「固定を解除」が使える",
+          json.loads(js(MENU)), [["プレビューを固定", True], ["プレビューの固定を解除", False]])
+    js("[...document.querySelectorAll('#ctx .citem')][1].click()")
+    time.sleep(0.3)
+    check("メニューの「プレビューの固定を解除」で、解除される", js("[pvPinned, document.getElementById('pinBtn').hidden]"), [False, True])
+    SEL_MENU = """(() => { document.body.style.userSelect = 'text'; document.activeElement && document.activeElement.blur(); const p = [...document.querySelectorAll('#preview p')].find(p => p.textContent.includes('ユニーク3キー')); const r = document.createRange(); r.selectNodeContents(p); const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+      previewMenu({ preventDefault() {}, clientX: 300, clientY: 300 }); return JSON.stringify([...document.querySelectorAll('#ctx .citem')].map(b => [b.firstChild.textContent, b.disabled])); })()"""
+    names = [x[0] for x in json.loads(js(SEL_MENU))]
+    check("文字を選んでいるときだけ、「コピー」が先頭に出る", names, ["コピー", "プレビューを固定", "プレビューの固定を解除"])
+    js("hideCtx()")
 
     print("RESULT", sum(results), "/", len(results), flush=True)
     os._exit(0)

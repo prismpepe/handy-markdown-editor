@@ -3333,9 +3333,11 @@ async function editorMenu(e) {
 function previewMenu(e) {
   e.preventDefault();
   const text = String(window.getSelection());
+  // 固定の状態に応じて、どちらか一方だけが使える。コピーは、文字を選んでいるときだけ出す（無い時は、使えない項目で場所を取らない）
   showCtx(e.clientX, e.clientY, [
-    { label: 'コピー', key: 'Ctrl+C', disabled: !text, run: () => api.clipboard_set(text) },
-    { label: 'すべて選択', key: 'Ctrl+A', run: () => { const r = document.createRange(); r.selectNodeContents($('preview')); const s = window.getSelection(); s.removeAllRanges(); s.addRange(r); } },
+    ...(text ? [{ label: 'コピー', key: 'Ctrl+C', run: () => api.clipboard_set(text) }, '-'] : []),
+    { label: 'プレビューを固定', disabled: pvPinned, run: () => { setPinned(true); status('プレビューを固定しました（編集欄をスクロールしても動きません。文字を入力すると解けます）', false, 4000); } },
+    { label: 'プレビューの固定を解除', disabled: !pvPinned, run: () => { setPinned(false); syncFromTop(); status('プレビューの固定を解除しました', false, 3000); } },
   ]);
 }
 
