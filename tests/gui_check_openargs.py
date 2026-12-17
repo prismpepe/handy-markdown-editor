@@ -60,7 +60,9 @@ def run():
     check('--find: 選ばれているのは、--line の行', cur['line'], want_line)
     check('--find: その行が、編集欄で見える位置にある',
           js("(() => { const i = cm.getScrollInfo(), t = cm.cursorCoords(cm.getCursor(), 'local').top; return t >= i.top && t <= i.top + i.clientHeight; })()"), True)
-    check('--find: 目印の色が付く', js("document.querySelectorAll('.cm-bodyhit').length > 0"), True)
+    check('--find: 検索バーが開き、検索欄に語が入っている（Viewer と同じ）', js("!document.getElementById('find').hidden && document.getElementById('fq').value"), '修繕積立金')
+    check('--find: 一致の件数が出る（検索の状態）', js("document.getElementById('fCount').textContent.length > 0"), True)
+    check('--find: 全部の一致に色が付く', js("document.querySelectorAll('.cm-searching').length > 1"), True)
     # 語なし（行だけ）・語が無い場合
     js("jumpStart(5, '')")
     check('--line だけ: その行の頭へ', json.loads(js("JSON.stringify(cm.getCursor())"))['line'], 4)
