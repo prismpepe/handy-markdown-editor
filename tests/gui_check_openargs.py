@@ -63,6 +63,13 @@ def run():
     check('--find: 検索バーが開き、検索欄に語が入っている（Viewer と同じ）', js("!document.getElementById('find').hidden && document.getElementById('fq').value"), '修繕積立金')
     check('--find: 一致の件数が出る（検索の状態）', js("document.getElementById('fCount').textContent.length > 0"), True)
     check('--find: 全部の一致に色が付く', js("document.querySelectorAll('.cm-searching').length > 1"), True)
+    # いま選んでいる一致だけ、目立つ（編集欄とプレビュー）
+    check('編集欄: 選んでいる一致だけが目立つ', js("document.querySelectorAll('.cm-search-cur').length"), 1)
+    check('プレビュー: 選んでいる一致だけが目立つ', js("document.querySelectorAll('#preview mark.find-hit.cur').length"), 1)
+    pos0 = js("JSON.stringify(cm.getCursor('from'))")
+    js("finder.step(1)"); time.sleep(0.5)
+    check('次へ進むと、目立つ一致も移る', js("JSON.stringify(cm.getCursor('from'))") != pos0 and js("document.querySelectorAll('.cm-search-cur').length") == 1, True)
+    js("finder.step(-1)"); time.sleep(0.3)
     # プレビューにも、一致の印が付く
     n_src = js("document.querySelectorAll('.cm-searching').length")
     n_pv = js("document.querySelectorAll('#preview mark.find-hit').length")
@@ -74,6 +81,7 @@ def run():
     js("cm.replaceRange('\\n新しい行に本文を足す\\n', {line: cm.lineCount(), ch: 0})"); time.sleep(1.5)
     check('文書を編集してプレビューが描き直されても、印が付く', js("[...document.querySelectorAll('#preview mark.find-hit')].some(m => m.closest('p') && m.closest('p').textContent.includes('新しい行'))"), True)
     js("document.getElementById('fClose').click()"); time.sleep(0.5)
+    check('閉じると、目立つ印も消える', js("document.querySelectorAll('.cm-search-cur').length"), 0)
     check('検索バーを閉じると、プレビューの印が消える', js("document.querySelectorAll('#preview mark.find-hit').length"), 0)
     check('閉じたあと、プレビューの文字ノードが元に戻っている（印の分、分かれたままではない）', js("(() => { const p = document.querySelector('#preview p'); return p.childNodes.length === [...p.childNodes].filter((n,i,a) => !(n.nodeType===3 && a[i+1] && a[i+1].nodeType===3)).length; })()"), True)
     js("jumpStart(%d, '修繕積立金')" % (want_line + 1)); time.sleep(0.8)

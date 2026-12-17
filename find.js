@@ -94,7 +94,7 @@ const MdFind = (() => {
   }
 
   function create(cm, ui) {
-    let overlay = null, list = [], timer = null, lastError = null, pvMarks = [];
+    let overlay = null, list = [], timer = null, lastError = null, pvMarks = [], curMark = null;
 
     function clearPreview() {
       const touched = new Set();
@@ -108,6 +108,29 @@ const MdFind = (() => {
       touched.forEach(p => p.normalize());
       pvMarks = [];
     }
+    // いま選んでいる一致だけを、色と枠で目立たせる（Viewer と同じ）。編集欄と、プレビューの両方
+    function clearCurrent() {
+      if (curMark) { curMark.clear(); curMark = null; }
+      pvMarks.forEach(m => m.classList.remove('cur'));
+    }
+    function setCurrent() {
+      clearCurrent();
+      if (ui.bar.hidden) return;
+      const i = currentIndex();
+      if (i < 0) return;
+      const it = list[i];
+      curMark = cm.markText(cm.posFromIndex(it.index), cm.posFromIndex(it.index + it.length), { className: 'cm-search-cur' });
+      // プレビューでは、同じ文字の一致のうち、編集欄で同じ順番のものを選ぶ（件数が違っても、ずれにくいように）
+      const key = t => t.toLowerCase();
+      const k = key(cm.getRange(cm.posFromIndex(it.index), cm.posFromIndex(it.index + it.length)));
+      let ord = 0; const all = cm.getValue();
+      for (let j = 0; j < i; j++) if (key(all.substr(list[j].index, list[j].length)) === k) ord++;
+      // pvMarks は後ろの一致から作ってあるので、文書の順に並べ直し、一致ごとに、最初の <mark> だけ数える
+      const ordered = pvMarks.filter(m => m.isConnected).sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) ? -1 : 1);
+      const same = ordered.filter(m => key(m.textContent) === k);
+      const pick = same[Math.min(ord, same.length - 1)];
+      if (pick) pick.classList.add('cur');
+    }
     // 検索バーが開いていて、語があるときだけ、プレビューに印を付ける。プレビューが描き直されたら、呼び直す
     function syncPreview() {
       clearPreview();
@@ -117,6 +140,7 @@ const MdFind = (() => {
       if (!b.re) return;
       const { text, nodes } = pvCollect(root);
       pvMarks = pvHighlight(nodes, matchesOf(text, b.re));
+      setCurrent();
     }
 
     const opts = () => ({ q: ui.q.value, cs: ui.cs.checked, re: ui.re.checked });
@@ -162,6 +186,7 @@ const MdFind = (() => {
       }
       ui.count.textContent = note ? `${t}（${note}）` : t;
       ui.count.classList.toggle('bad', !list.length && !!ui.q.value);
+      setCurrent();
     }
 
     function select(item) {
@@ -226,7 +251,7 @@ const MdFind = (() => {
     function close() {
       ui.bar.hidden = true;
       setOverlay(null); list = [];
-      clearPreview();
+      clearPreview(); clearCurrent();
       cm.focus();
     }
     const isOpen = () => !ui.bar.hidden;
