@@ -49,8 +49,75 @@ const MdFind = (() => {
     return { text: out + text.slice(last), count: n };
   }
 
+  // ---- プレビュー画面への反映（Viewer の検索と同じ方法）
+  // プレビューに出ている文字を1本につなぎ、一致を <mark class="find-hit"> で囲む。閉じたら元に戻す。
+  // 編集欄の文字（Markdown の記号を含む）ではなく、画面に出ている文字を探すので、件数は編集欄と同じとは限らない。
+  const PV_BLOCKS = 'p,li,ul,ol,h1,h2,h3,h4,h5,h6,td,th,tr,table,pre,blockquote,div,section,figure,figcaption,summary,details,dt,dd,dl,hr,body';
+  function pvCollect(root) {
+    const nodes = []; let text = '', lastBlock = null;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+      acceptNode(n) {
+        const p = n.parentElement;
+        if (!p || !n.nodeValue) return NodeFilter.FILTER_REJECT;
+        if (p.closest('svg, script, style, noscript, .katex')) return NodeFilter.FILTER_REJECT;
+        return NodeFilter.FILTER_ACCEPT;
+      },
+    });
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      const block = node.parentElement.closest(PV_BLOCKS);
+      if (lastBlock !== null && block !== lastBlock) text += '\n';      // ブロックの境目をまたぐ一致を出さない
+      nodes.push({ node, start: text.length });
+      text += node.nodeValue;
+      lastBlock = block;
+    }
+    return { text, nodes };
+  }
+  function pvHighlight(nodes, matches) {
+    const marks = [];
+    for (let k = matches.length - 1; k >= 0; k--) {               // 後ろから処理すると、前の位置がずれない
+      const { index, length } = matches[k], end = index + length;
+      for (let i = nodes.length - 1; i >= 0; i--) {
+        const { node, start } = nodes[i], stop = start + node.nodeValue.length;
+        if (stop <= index || start >= end) continue;
+        const a = Math.max(index, start) - start, b = Math.min(end, stop) - start;
+        if (b < node.nodeValue.length) node.splitText(b);
+        const target = a > 0 ? node.splitText(a) : node;
+        const mark = document.createElement('mark');
+        mark.className = 'find-hit';
+        target.parentNode.insertBefore(mark, target);
+        mark.appendChild(target);
+        marks.push(mark);
+      }
+    }
+    return marks;
+  }
+
   function create(cm, ui) {
-    let overlay = null, list = [], timer = null, lastError = null;
+    let overlay = null, list = [], timer = null, lastError = null, pvMarks = [];
+
+    function clearPreview() {
+      const touched = new Set();
+      for (const m of pvMarks) {
+        const p = m.parentNode;
+        if (!p) continue;
+        while (m.firstChild) p.insertBefore(m.firstChild, m);
+        p.removeChild(m);
+        touched.add(p);
+      }
+      touched.forEach(p => p.normalize());
+      pvMarks = [];
+    }
+    // 検索バーが開いていて、語があるときだけ、プレビューに印を付ける。プレビューが描き直されたら、呼び直す
+    function syncPreview() {
+      clearPreview();
+      const root = ui.preview && ui.preview();
+      if (!root || ui.bar.hidden) return;
+      const o = opts(), b = build(o.q, o.cs, o.re);
+      if (!b.re) return;
+      const { text, nodes } = pvCollect(root);
+      pvMarks = pvHighlight(nodes, matchesOf(text, b.re));
+    }
 
     const opts = () => ({ q: ui.q.value, cs: ui.cs.checked, re: ui.re.checked });
     function setOverlay(re) {
@@ -76,6 +143,7 @@ const MdFind = (() => {
       setOverlay(b.re);
       updateCount();
       ui.q.classList.toggle('bad', !!b.error);
+      syncPreview();
     }
     const schedule = () => { clearTimeout(timer); timer = setTimeout(refresh, 150); };
 
@@ -158,6 +226,7 @@ const MdFind = (() => {
     function close() {
       ui.bar.hidden = true;
       setOverlay(null); list = [];
+      clearPreview();
       cm.focus();
     }
     const isOpen = () => !ui.bar.hidden;
@@ -167,7 +236,7 @@ const MdFind = (() => {
     ui.re.addEventListener('change', refresh);
     cm.on('change', () => { if (isOpen()) schedule(); });
     cm.on('cursorActivity', () => { if (isOpen()) updateCount(); });
-    return { open, close, isOpen, step, replaceOne, replaceAll, refresh, count: () => list.length };
+    return { open, close, isOpen, step, replaceOne, replaceAll, refresh, syncPreview, count: () => list.length };
   }
 
   return { create, build, matchesOf, expand, replaceText };
