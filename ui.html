@@ -6,6 +6,8 @@
 <title>Handy Markdown Editor v__APP_VERSION__</title>
 <style>
 /*VENDOR_CSS*/
+#listOpts { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 12px; margin: 2px 0 4px; }
+#listOpts select { font-size: 12px; padding: 1px 4px; }
 </style>
 <style>
 /* hidden 属性の要素は、必ず隠す。display を指定した規則（.frow { display: flex } など）が、hidden を打ち消して表示してしまうため
@@ -536,6 +538,8 @@ select, input[type=number] { font: inherit; color: var(--fg); background: var(--
       </span>
     </div>
     <input id="filter" type="search" placeholder="🔍 ファイル名で絞り込み">
+    <div id="listOpts"><select id="sortSel" title="一覧の並び順"><option value="name">名前順</option><option value="name_desc">名前の逆順</option><option value="newest">新しい順</option><option value="oldest">古い順</option></select>
+      <label title="サブフォルダーの中のファイルを、一覧に出しません（メールの添付ファイルで一覧が埋まるときなどに）"><input type="checkbox" id="hideSub"> サブフォルダーを表示しない</label></div>
     <div id="count"></div>
     <div id="list"></div>
   </aside>
@@ -1805,17 +1809,48 @@ async function requestClose() {
 // 初めは、直下のフォルダだけ開く（深いものは閉じる）。開いたファイルのあるフォルダは、そのファイルを開いたときに自動で開く
 // （そのあと自分で閉じたものは、閉じたまま）。絞り込み中は、これまでどおり、平らに並べる。
 const tree = { root: null, open: new Map(), sopen: new Map(), revealed: null, smode: '', search: false, paths: [] };
+// ---- 一覧の並び順と、サブフォルダーの表示（設定。prefs に保存）
+let fileMeta = {};                                    // 相対パス → 更新日時（秒）
+const listOpts = { sort: 'name', hideSub: false };
+const visibleFiles = () => listOpts.hideSub ? files.filter(f => !f.includes('/')) : files;
+const mtimeOf = rel => fileMeta[rel] || 0;
+const byName = (a, b) => a.name.localeCompare(b.name, 'ja', { numeric: true });
+function sortFiles(arr) {                             // 名前順は、読み込んだ順（名前順）のまま
+  if (listOpts.sort === 'name') return arr;
+  if (listOpts.sort === 'name_desc') return arr.slice().reverse();
+  const s = listOpts.sort === 'newest' ? -1 : 1;
+  return arr.slice().sort((a, b) => s * (a.mtime - b.mtime) || byName(a, b));
+}
+function sortDirs(arr) {                              // フォルダーは、日付順のときは、中の最も新しい（古い）ファイルの日時で並べる
+  const o = listOpts.sort;
+  if (o === 'newest') return arr.sort((a, b) => b.m - a.m || byName(a, b));
+  if (o === 'oldest') return arr.sort((a, b) => a.mn - b.mn || byName(a, b));
+  arr.sort(byName);
+  return o === 'name_desc' ? arr.reverse() : arr;
+}
+function syncListOpts() { $('sortSel').value = listOpts.sort; $('hideSub').checked = listOpts.hideSub; }
+async function reloadList() {                         // 設定を変えたあと、一覧を読み直す（サブフォルダーを読むか読まないかが変わるため）
+  if (!folder) return;
+  const r = await api.list_files(folder, listOpts.hideSub);
+  if (r.error) { showMsg(r.error); return; }
+  files = r.files; fileMeta = r.mtimes || {}; listTruncated = !!r.truncated;
+  renderList();
+}
+$('sortSel').onchange = () => { listOpts.sort = $('sortSel').value; prefs.list_sort = listOpts.sort; api.set_prefs({ list_sort: listOpts.sort }); renderList(); };
+$('hideSub').onchange = () => { listOpts.hideSub = $('hideSub').checked; prefs.hide_sub = listOpts.hideSub; api.set_prefs({ hide_sub: listOpts.hideSub }); reloadList(); };
+async function openInOther(p) { const r = await api.open_in_other(p); if (r && r.error) showMsg(r.error); }
 function buildTree(items) {                         // items: [{ rel, ... }]
-  const root = { dirs: new Map(), files: [], count: 0 };
+  const root = { dirs: new Map(), files: [], count: 0, m: 0, mn: Infinity };
   for (const it of items) {
     const parts = it.rel.split('/'), name = parts.pop();
-    let node = root, path = ''; node.count++;
+    const mt = it.mtime ?? mtimeOf(it.rel);
+    let node = root, path = ''; node.count++; node.m = Math.max(node.m, mt); node.mn = Math.min(node.mn, mt);
     for (const p of parts) {
       path = path ? path + '/' + p : p;
-      if (!node.dirs.has(p)) node.dirs.set(p, { name: p, path, dirs: new Map(), files: [], count: 0 });
-      node = node.dirs.get(p); node.count++;
+      if (!node.dirs.has(p)) node.dirs.set(p, { name: p, path, dirs: new Map(), files: [], count: 0, m: 0, mn: Infinity });
+      node = node.dirs.get(p); node.count++; node.m = Math.max(node.m, mt); node.mn = Math.min(node.mn, mt);
     }
-    node.files.push({ ...it, name });
+    node.files.push({ ...it, name, mtime: mt });
   }
   return root;
 }
@@ -1845,7 +1880,7 @@ function treeSetup(mode, rels) {
 }
 // 各フォルダの中は、サブフォルダが先、ファイルが後（エクスプローラと同じ）。leaf は、ファイルの行（本文検索では、一致の行も）を作る
 function renderTreeNode(list, node, depth, leaf) {
-  const dirs = [...node.dirs.values()].sort((a, b) => a.name.localeCompare(b.name, 'ja', { numeric: true }));
+  const dirs = sortDirs([...node.dirs.values()]);
   for (const d of dirs) {
     const open = treeIsOpen(d.path);
     const row = document.createElement('div'); row.className = 'dirrow';
@@ -1859,7 +1894,7 @@ function renderTreeNode(list, node, depth, leaf) {
     list.appendChild(row);
     if (open) renderTreeNode(list, d, depth + 1, leaf);
   }
-  for (const f of node.files) leaf(list, f, depth);
+  for (const f of sortFiles(node.files)) leaf(list, f, depth);
 }
 function fileItem(rel, label, showDir, indent) {
   const full = folder + '\\' + rel.replace(/\//g, '\\');
@@ -1875,7 +1910,7 @@ function fileItem(rel, label, showDir, indent) {
   div.addEventListener('auxclick', e => { if (e.button === 1) { e.preventDefault(); openInNewWindow(full); } });
   div.addEventListener('contextmenu', e => {
     e.preventDefault(); e.stopPropagation();
-    showCtx(e.clientX, e.clientY, [{ label: '開く', run: () => openPath(full) }, { label: '新しいウィンドウで開く', key: 'Ctrl+クリック', run: () => openInNewWindow(full) }]);
+    showCtx(e.clientX, e.clientY, [{ label: '開く', run: () => openPath(full) }, { label: '新しいウィンドウで開く', key: 'Ctrl+クリック', run: () => openInNewWindow(full) }, { label: 'Viewer で開く', run: () => openInOther(full) }]);
   });
   return div;
 }
@@ -1885,8 +1920,9 @@ function renderList() {
   if (tree.root !== folder) { tree.root = folder; tree.open.clear(); tree.sopen.clear(); tree.revealed = null; }
   if (bodyOn()) { renderBodyResults(); return; }
   const q = $('filter').value.trim().toLowerCase();
-  const shown = files.filter(f => f.toLowerCase().includes(q));
-  $('count').textContent = folder ? `${shown.length} / ${files.length} 件${listTruncated ? '（途中までです）' : ''}` : '';
+  const base = visibleFiles();
+  const shown = base.filter(f => f.toLowerCase().includes(q));
+  $('count').textContent = folder ? `${shown.length} / ${base.length} 件${listTruncated ? '（途中までです）' : ''}` : '';
   $('count').style.color = listTruncated ? '#cf222e' : '';
   $('count').title = listTruncated ? '大きなフォルダーなので、一覧は途中までです。もっと下のフォルダーを選ぶと、全部を出せます' : '';
   const list = $('list'); list.textContent = '';
@@ -1897,9 +1933,9 @@ function renderList() {
 let listTruncated = false;      // 一覧が、時間か件数の上限で途中までのとき true
 async function loadFolder(path) {
   $('count').textContent = '一覧を読み込んでいます…'; $('count').style.color = '';
-  const r = await api.list_files(path);
+  const r = await api.list_files(path, listOpts.hideSub);
   if (r.error) { showMsg(r.error); return; }
-  showMsg(''); folder = path; files = r.files; listTruncated = !!r.truncated;
+  showMsg(''); folder = path; files = r.files; fileMeta = r.mtimes || {}; listTruncated = !!r.truncated;
   $('folder').textContent = path; $('filter').value = ''; renderList();
   loadSnippets();
 }
@@ -1907,10 +1943,10 @@ let lastSync = 0;
 async function syncList(force) {
   if (!folder || (!force && (listTruncated || Date.now() - lastSync < 1000))) return;   // 途中までの一覧は、前面に戻るたびには読み直さない（「更新」で読み直す）
   lastSync = Date.now();
-  const r = await api.list_files(folder);
+  const r = await api.list_files(folder, listOpts.hideSub);
   if (r.error) { showMsg(r.error); return; }
   listTruncated = !!r.truncated;
-  if (JSON.stringify(r.files) !== JSON.stringify(files)) { files = r.files; renderList(); }
+  if (JSON.stringify(r.files) !== JSON.stringify(files)) { files = r.files; fileMeta = r.mtimes || {}; renderList(); }
 }
 const samePath = (a, b) => !!a && !!b && a.replace(/[\\/]+$/, '').toLowerCase() === b.replace(/[\\/]+$/, '').toLowerCase();
 
@@ -2751,7 +2787,7 @@ async function runBodySearch() {
   if (!folder || !o.q) { bsearch.data = null; bsearch.opts = o; renderList(); return; }
   $('count').textContent = '探しています…'; $('count').style.color = '';
   let r;
-  try { r = await api.search_folder(folder, o.q, o.cs, o.re, (isDirty() && doc.path) ? { [doc.path]: cm.getValue() } : null); } catch (e) { r = { error: String(e), results: [] }; }
+  try { r = await api.search_folder(folder, o.q, o.cs, o.re, (isDirty() && doc.path) ? { [doc.path]: cm.getValue() } : null, listOpts.hideSub); } catch (e) { r = { error: String(e), results: [] }; }
   if (seq !== bsearch.seq) return;                      // もっと新しい検索がある
   bsearch.data = r; bsearch.opts = o;
   renderList();
@@ -3443,6 +3479,7 @@ window.addEventListener('pywebviewready', async () => {
   api = window.pywebview.api;
   cfg = await api.get_initial();
   prefs = cfg.prefs || {};
+  listOpts.sort = ['name', 'name_desc', 'newest', 'oldest'].includes(prefs.list_sort) ? prefs.list_sort : 'name'; listOpts.hideSub = prefs.hide_sub === true; syncListOpts();
   mermaidMode = ['auto', '11', '12'].includes(prefs.mermaid) ? prefs.mermaid : 'auto';
   await MdPrint.init({
     api, content: () => $('preview'), name: () => baseName(doc.path), path: () => doc.path,

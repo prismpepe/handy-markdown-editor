@@ -175,6 +175,7 @@ def clean_deck(value):
 
 
 MERMAID_MODES = ("auto", "11", "12")
+LIST_SORTS = ("name", "name_desc", "newest", "oldest")          # 一覧の並び順
 
 
 SIDE_WIDTH_RANGE = (160, 1200)                 # 左の一覧の幅(px)。境界線のドラッグで変えた幅（0 は、既定の幅）
@@ -196,6 +197,10 @@ def clean_prefs(patch):
             out["zoom"] = zoom
     if "side_hidden" in patch:
         out["side_hidden"] = bool(patch["side_hidden"])
+    if patch.get("list_sort") in LIST_SORTS:
+        out["list_sort"] = patch["list_sort"]
+    if "hide_sub" in patch:                             # 一覧に、サブフォルダーの中のファイルを出さない
+        out["hide_sub"] = bool(patch["hide_sub"])
     if patch.get("mermaid") in MERMAID_MODES:           # 図（Mermaid）の版: 自動 / 11 のみ / 12 のみ
         out["mermaid"] = patch["mermaid"]
     if "toc" in patch:
