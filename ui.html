@@ -2822,6 +2822,22 @@ function clearBodyHit(unselect) {
   const r = bodyHitMark.find(); bodyHitMark.clear(); bodyHitMark = null;
   if (unselect && r && cm.getSelection() === cm.getRange(r.from, r.to)) cm.setCursor(r.from);       // 選びっぱなしの青も、外す
 }
+// 起動引数（--line N / --find 語）で開いたとき: 語があれば、その行（無ければ文書全体）の最初の一致を選ぶ。語が無い・見つからなければ、行の頭へ
+function jumpStart(line, find) {
+  clearBodyHit(false);
+  let ln = Math.min(Math.max((line || 1) - 1, 0), cm.lineCount() - 1), from = null, to = null;
+  if (find) {
+    const q = find.toLowerCase();
+    for (let i = ln, n = 0; n < cm.lineCount(); n++, i = (i + 1) % cm.lineCount()) {      // 指定の行から探し、文書の終わりまで行ったら、先頭へ戻る
+      const col = cm.getLine(i).toLowerCase().indexOf(q);
+      if (col >= 0) { ln = i; from = { line: i, ch: col }; to = { line: i, ch: col + q.length }; break; }
+    }
+  }
+  cm.focus();
+  if (from) { cm.setSelection(from, to); bodyHitMark = cm.markText(from, to, { className: 'cm-bodyhit' }); }
+  else cm.setCursor({ line: ln, ch: 0 });
+  cm.scrollIntoView({ line: ln, ch: 0 }, 140);
+}
 async function openHit(rel, hit) {
   clearBodyHit(false);
   const full = folder + '\\' + rel.replace(/\//g, '\\');
@@ -3459,7 +3475,7 @@ window.addEventListener('pywebviewready', async () => {
   window.addEventListener('focus', loadSnippets);                                      // 場所へ .md を置いて戻ったら、一覧を更新する
   if (cfg.error) showMsg(cfg.error);
   if (cfg.folder) await loadFolder(cfg.folder);
-  if (cfg.file) await openPath(cfg.file);
+  if (cfg.file) { await openPath(cfg.file); if (cfg.line || cfg.find) jumpStart(cfg.line, cfg.find); }
   cm.focus();
   prefsReady = true;
   await initSafety();

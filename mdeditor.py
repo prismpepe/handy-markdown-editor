@@ -55,7 +55,7 @@ import snippets
 from sanitize import sanitize
 
 APP_NAME = "Handy Markdown Editor"
-APP_VERSION = "1.30.0"         # ウィンドウのタイトルなどに出すバージョン。ここだけ書き換える
+APP_VERSION = "1.31.0"         # ウィンドウのタイトルなどに出すバージョン。ここだけ書き換える
 APP_TITLE = f"{APP_NAME} v{APP_VERSION}"
 MD_EXTENSIONS = (".md", ".markdown", ".mdown", ".mkd")
 PROG_ID = "MarkdownEditor.File"
@@ -263,8 +263,9 @@ def make_renderer():
 
 
 class Api:
-    def __init__(self, start_path):
+    def __init__(self, start_path, line=None, find=None):
         self._window = None
+        self._start_line, self._start_find = line, find        # 起動引数 --line N / --find 語（Handy Search などから、位置を指定して開く）
         self._md = make_renderer()
         self._lint_md = make_renderer()          # 検査用（描画と同じ変換器を、別のスレッドで共有しない）
         self._lint_lock = threading.Lock()
@@ -306,6 +307,7 @@ class Api:
             elif os.path.isfile(start):
                 result["file"] = start
                 result["folder"] = os.path.dirname(start)
+                result["line"], result["find"] = self._start_line, self._start_find
             else:
                 result["error"] = f"見つかりません: {start}"
         elif last and os.path.isdir(last):
@@ -1503,8 +1505,9 @@ def main():
         return
 
     import webview
-    start = os.path.abspath(shellreg.clean_path_arg(args[0])) if args else None
-    api = Api(start)
+    opened = shellreg.parse_open_args(args)
+    start = os.path.abspath(opened["path"]) if opened["path"] else None
+    api = Api(start, opened["line"], opened["find"])
     applog.setup(log_root(), api.safety()["log"], "editor", APP_VERSION)           # 動作の記録（設定で切れる）
     applog.install_hooks()
     applog.event("open", path=start or "")
