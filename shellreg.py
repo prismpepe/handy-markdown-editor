@@ -106,7 +106,7 @@ def clean_path_arg(arg):
 
 def parse_open_args(args):
     """起動引数を読む: ファイルのパス（最初の、-- で始まらないもの）と、位置の指定。
-    `--line N`（1 始まりの行。`--line=N` も可）と `--find 語`（`--find=語` も可）。Handy Search などが、検索結果の位置を指定して開くのに使う。
+    `--line N`（1 始まりの行。`--line=N` も可）と `--find 語`（`--find=語` も可）。Handy Index などが、検索結果の位置を指定して開くのに使う。
     戻り値: {"path": str|None, "line": int|None, "find": str|None}。読めない行の指定は無視する（None）。"""
     out = {"path": None, "line": None, "find": None}
     args = list(args or [])

@@ -276,7 +276,7 @@ def make_renderer():
 class Api:
     def __init__(self, start_path, line=None, find=None):
         self._window = None
-        self._start_line, self._start_find = line, find        # 起動引数 --line N / --find 語（Handy Search などから、位置を指定して開く）
+        self._start_line, self._start_find = line, find        # 起動引数 --line N / --find 語（Handy Index などから、位置を指定して開く）
         self._md = make_renderer()
         self._lint_md = make_renderer()          # 検査用（描画と同じ変換器を、別のスレッドで共有しない）
         self._lint_lock = threading.Lock()

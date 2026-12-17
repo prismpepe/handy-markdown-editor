@@ -1,4 +1,4 @@
-"""起動引数 --line N / --find 語（Handy Search などが、位置を指定して開く）を、実際の画面で確かめる（エディタ用）。
+"""起動引数 --line N / --find 語（Handy Index などが、位置を指定して開く）を、実際の画面で確かめる（エディタ用）。
 
     .venv\\Scripts\\python tests\\gui_check_openargs.py
 
