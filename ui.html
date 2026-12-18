@@ -3648,16 +3648,13 @@ document.addEventListener('keydown', e => {
   const k = e.key.toLowerCase(), c = e.ctrlKey;
   const inEditor = cm && cm.hasFocus();
   if (e.key === 'Escape') hideCtx();
-  if ((e.key === 'Home' || e.key === 'End') && !c && !e.altKey && !e.shiftKey && !e.metaKey) {                 // Home / End: 文書の先頭・末尾へ（編集欄・入力欄の中では、ふつうの動き。編集欄では、Ctrl+Home / Ctrl+End）
+  if ((e.key === 'Home' || e.key === 'End') && !c && !e.altKey && !e.metaKey && (!e.shiftKey || inEditor)) {                 // Home / End: 文書の先頭・末尾へ（編集欄・入力欄の中では、ふつうの動き。編集欄では、Ctrl+Home / Ctrl+End）
     const t = e.target, tag = t && t.tagName;
-    if (inEditor && cm) {                                                                                      // 編集欄: 1 回目は、行頭・行末へ（ふつうの動き）。すでに、そこにいて動かないときは、文書の先頭・末尾へ
-      const before = cm.getCursor(), key = e.key;
-      setTimeout(() => {
-        const after = cm.getCursor();
-        if (after.line !== before.line || after.ch !== before.ch || cm.somethingSelected()) return;
-        const to = key === 'Home' ? { line: 0, ch: 0 } : { line: cm.lastLine(), ch: cm.getLine(cm.lastLine()).length };
-        cm.setCursor(to); cm.scrollIntoView(to, 80);
-      }, 0);
+    if (inEditor && cm) {                                                                                      // 編集欄も、プレビューと同じ: 文書の先頭・末尾へ（行頭・行末は、Alt+← / Alt+→。Shift を足すと、そこまで選択）
+      e.preventDefault(); e.stopPropagation();
+      const to = e.key === 'Home' ? { line: 0, ch: 0 } : { line: cm.lastLine(), ch: cm.getLine(cm.lastLine()).length };
+      if (e.shiftKey) cm.setSelection(cm.getCursor('anchor'), to); else cm.setCursor(to);
+      cm.scrollIntoView(to, 80);
       return;
     }
     if (!inEditor && !(tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (t && t.isContentEditable))) {
