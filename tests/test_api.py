@@ -374,3 +374,21 @@ def test_画面の_id_は重ならない():
     body = html.split("<script>")[0]
     ids = re.findall(r'\bid="([^"]+)"', body)
     assert sorted({x for x in ids if ids.count(x) > 1}) == []
+
+def test_絶対パスのリンク_file三本スラッシュ_も_markdownなら解決する(api, tmp_path):
+    from urllib.parse import quote
+    d = tmp_path / "名前 (1)"
+    d.mkdir()
+    (d / "文書 #1.md").write_text("x", encoding="utf-8")
+    (d / "p.pdf").write_text("x", encoding="utf-8")
+    cur = str(tmp_path / "a.md")
+    p = str(d / "文書 #1.md")
+    url = "file:///" + p.replace("\\", "/").replace("%", "%25").replace("#", "%23").replace(" ", "%20")
+    assert api.resolve_link(cur, url) == p                                                   # Handy Index の出典のリンク
+    assert api.resolve_link(cur, "file:///" + quote(p.replace("\\", "/"), safe="/:") + "#x") == p
+    assert api.resolve_link(None, url) == p                                                  # 保存先のない文書でも、絶対パスなら開ける
+    (d / "文書2.md").write_text("x", encoding="utf-8")
+    assert api.resolve_link(cur, str(d / "文書2.md").replace("\\", "/")) == str(d / "文書2.md")
+    assert api.resolve_link(cur, "file:///" + str(d / "p.pdf").replace("\\", "/")) is None   # Markdown 以外は、ここでは開かない（open_local が開く）
+    assert api.resolve_link(cur, "file://server/share/a.md") is None                         # ネットワーク上は開かない
+
