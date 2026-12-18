@@ -3648,6 +3648,16 @@ document.addEventListener('keydown', e => {
   const k = e.key.toLowerCase(), c = e.ctrlKey;
   const inEditor = cm && cm.hasFocus();
   if (e.key === 'Escape') hideCtx();
+  if ((e.key === 'Home' || e.key === 'End') && !c && !e.altKey && !e.shiftKey && !e.metaKey) {                 // Home / End: 文書の先頭・末尾へ（編集欄・入力欄の中では、ふつうの動き。編集欄では、Ctrl+Home / Ctrl+End）
+    const t = e.target, tag = t && t.tagName;
+    if (!inEditor && !(tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (t && t.isContentEditable))) {
+      e.preventDefault();
+      const ps = $('pscroll');
+      if (ps && ps.offsetParent !== null) { pvUserAt = Date.now(); ps.scrollTop = e.key === 'Home' ? 0 : ps.scrollHeight; }          // プレビューを動かす（編集欄は、あとから、ついてくる）
+      else if (cm) cm.scrollTo(null, e.key === 'Home' ? 0 : cm.getScrollInfo().height);                                              // 編集欄だけの表示のとき
+      return;
+    }
+  }
   // 検索を開くキーは、ここで止めて編集欄へ渡さない。渡すと、検索欄へ移した焦点を、CodeMirror が
   // 「自分のもの」と見なして編集欄へ引き戻し、検索欄に打てず、Esc でも閉じなくなる（このハンドラーはキャプチャ段階で動く）
   if (c && !e.shiftKey && k === 'f') { e.preventDefault(); e.stopPropagation(); openFind(false); return; }
