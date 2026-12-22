@@ -21,9 +21,13 @@ target = os.path.join(sub, '出典 #1.md')
 with open(target, 'w', encoding='utf-8', newline='\n') as f:
     f.write("# 出典の文書\n\n本文です。\n")
 url = 'file:///' + target.replace('\\', '/').replace('%', '%25').replace('#', '%23')
+mh = os.path.join(work, '原本 1.mhtml')
+open(mh, 'w', encoding='utf-8').write('x')
+opened = []
+mdeditor.os.startfile = opened.append          # 本物のブラウザーは起動しない
 doc = os.path.join(work, 'まとめ.md')
 with open(doc, 'w', encoding='utf-8', newline='\n') as f:
-    f.write("# まとめ\n\n**出典**: [出典 #1.md › 見出し](<%s>)\n" % url)
+    f.write("# まとめ\n\n**出典**: [出典 #1.md › 見出し](<%s>)\n\n原本: [原本 1.mhtml](<原本 1.mhtml>)\n" % url)
 
 api = mdeditor.Api(doc)
 w = webview.create_window('t', html=mdeditor.build_html(), js_api=api, width=1300, height=800, x=20, y=20)
@@ -46,6 +50,13 @@ def drive():
         js("document.querySelector('#preview a[href^=\"file:\"]').click()"); time.sleep(2.5)
         check('クリックすると、出典の文書が開く（エラーにならない）', js("doc.path.split('\\\\').pop()"), '出典 #1.md')
         check('状態欄に、開けない旨が出ていない', js("document.getElementById('status').textContent.includes('開けません')"), False)
+        js("openPath(%s)" % __import__("json").dumps(doc)); time.sleep(2)          # 出典の文書に移っているので、まとめに戻る
+        js("window.confirm = () => false; null")
+        js("document.querySelector('#preview a[href$=\"mhtml\"]').click()"); time.sleep(1.5)
+        check('MHTML の原本リンク: 確認で「いいえ」なら、開かない', opened, [])
+        js("window.confirm = () => true; null")
+        js("document.querySelector('#preview a[href$=\"mhtml\"]').click()"); time.sleep(1.5)
+        check('MHTML の原本リンク: 確認で「はい」なら、開く', opened, [mh])
         print('RESULT', sum(results), '/', len(results), flush=True)
     except Exception:
         import traceback; traceback.print_exc()

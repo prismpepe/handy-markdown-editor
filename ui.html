@@ -3591,7 +3591,11 @@ $('preview').addEventListener('click', async e => {
     const p = await api.resolve_link(doc.path, href);
     if (p) { if (e.ctrlKey || e.metaKey) await openInNewWindow(p); else await openPath(p); return; }          // Ctrl+クリック: 新しいウィンドウで開く
     // Markdown 以外（PDF・Word など）は、関連づけられたアプリで開く
-    const r = await api.open_local(doc.path, href);
+    let r = await api.open_local(doc.path, href);
+    if (r && r.confirm) {          // HTML・MHTML は、ブラウザーで開くとスクリプトが動くことがあるので、確認してから
+      if (!confirm('「' + r.confirm + '」を、ブラウザーで開きます。\nHTML には、スクリプトが含まれていることがあります。自分で用意した、信頼できるファイルですか？')) return;
+      r = await api.open_local(doc.path, href, true);
+    }
     if (r && r.error) status(r.error, true, 15000);          // 開けない理由は、読めるよう長く出す
   }
 });

@@ -203,7 +203,7 @@ def test_ファイルへのリンクは許可した種類だけ関連づけら�
 def test_メールの添付によくある種類も開く_危険な種類は開かない(api, tmp_path, opened):
     names = ["資料(最終).zip", "a.7z", "b.RAR", "m.eml", "m.msg", "s.mp3", "s.wav", "v.mp4", "v.mov",
              "d.vsdx", "d.dwg", "show.ppsx"]
-    bad = ["x.exe", "x.js", "x.lnk", "x.bat", "x.html", "x.htm", "x.xlsm", "x.docm", "x.pptm", "x.iso", "x.msi", "x.ps1"]
+    bad = ["x.exe", "x.js", "x.lnk", "x.bat", "x.xlsm", "x.docm", "x.pptm", "x.iso", "x.msi", "x.ps1"]
     for n in names + bad:
         (tmp_path / n).write_text("x", encoding="utf-8")
     cur = str(tmp_path / "cur.md")
@@ -392,3 +392,18 @@ def test_絶対パスのリンク_file三本スラッシュ_も_markdownなら�
     assert api.resolve_link(cur, "file:///" + str(d / "p.pdf").replace("\\", "/")) is None   # Markdown 以外は、ここでは開かない（open_local が開く）
     assert api.resolve_link(cur, "file://server/share/a.md") is None                         # ネットワーク上は開かない
 
+
+
+def test_html_mhtml_は_確認を受けたときだけ開く(api, tmp_path, opened):
+    for n in ("a.mhtml", "b.mht", "c.html", "d.htm", "e.xhtml"):
+        (tmp_path / n).write_text("x", encoding="utf-8")
+        cur = str(tmp_path / "cur.md")
+        opened.clear()
+        r = api.open_local(cur, n)
+        assert r.get("confirm") == n and not r["error"], n          # 確認が要る。まだ開かない
+        assert opened == [], n
+        r = api.open_local(cur, n, True)
+        assert r["error"] is None and opened == [str(tmp_path / n)], n
+    opened.clear()
+    assert api.open_local(str(tmp_path / "cur.md"), "none.mhtml", True)["error"]          # 確認済みでも、無いファイルは開かない
+    assert opened == []

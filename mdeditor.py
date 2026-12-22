@@ -77,6 +77,8 @@ OPEN_EXTENSIONS = (
     ".mp3", ".wav", ".mp4", ".mov",             # 音声・動画
     ".vsdx", ".dwg", ".ppsx",                   # 図表・図面・スライドショー（マクロなし）
 )
+# ブラウザーで開くと、中のスクリプトが動くことがある種類。確認を受けたときだけ開く（Convert の原本リンク用）
+CONFIRM_EXTENSIONS = (".html", ".htm", ".xhtml", ".mhtml", ".mht")
 # ブロック要素のうち、プレビューと編集の位置合わせに使うもの
 LINE_TOKENS = {"paragraph_open", "heading_open", "bullet_list_open", "ordered_list_open",
                "list_item_open", "blockquote_open", "table_open", "tr_open", "hr"}
@@ -1076,7 +1078,7 @@ class Api:
         path = os.path.normpath(path)
         return path if os.path.isfile(path) and is_markdown(path) else None
 
-    def open_local(self, current, href):
+    def open_local(self, current, href, confirmed=False):
         """文書内のローカルファイル（PDF・Word など）へのリンクを、関連づけられたアプリで開く。
         許す書き方: 相対パス（../ も可。文書のあるフォルダー基準）、file:///C:/…、C:/…。
         ネットワーク共有（UNC）・存在しないファイル・OPEN_EXTENSIONS 以外は開かない。"""
@@ -1107,13 +1109,16 @@ class Api:
                     return {"error": "保存先のない文書では、相対パスのリンクは開けません。先に保存してください"}
                 path = os.path.join(os.path.dirname(current), rel)
         path = os.path.normpath(path)
-        if not path.lower().endswith(OPEN_EXTENSIONS):
+        need_confirm = path.lower().endswith(CONFIRM_EXTENSIONS)
+        if not path.lower().endswith(OPEN_EXTENSIONS + CONFIRM_EXTENSIONS):
             return {"error": "この種類のファイルは開けません（%s）" % os.path.basename(path)}
         if not os.path.isfile(path):
             return {"error": "ファイルが見つかりません: " + path}
         real = os.path.realpath(path)
-        if not real.lower().endswith(OPEN_EXTENSIONS):      # リンク先の実体も同じ条件で確かめる
+        if not real.lower().endswith(OPEN_EXTENSIONS + CONFIRM_EXTENSIONS):      # リンク先の実体も同じ条件で確かめる
             return {"error": "この種類のファイルは開けません（%s）" % os.path.basename(real)}
+        if (need_confirm or real.lower().endswith(CONFIRM_EXTENSIONS)) and not confirmed:
+            return {"error": None, "confirm": os.path.basename(path)}          # 画面で確認を受けてから、confirmed=True で呼び直す
         try:
             os.startfile(path)
         except OSError as e:
