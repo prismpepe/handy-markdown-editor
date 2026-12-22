@@ -175,6 +175,7 @@ def clean_deck(value):
 
 
 MERMAID_MODES = ("auto", "11", "12")
+HTML_LINK_MODES = ("confirm", "on", "off")
 LIST_SORTS = ("name", "name_desc", "newest", "oldest")          # 一覧の並び順
 
 
@@ -203,6 +204,8 @@ def clean_prefs(patch):
         out["hide_sub"] = bool(patch["hide_sub"])
     if patch.get("mermaid") in MERMAID_MODES:           # 図（Mermaid）の版: 自動 / 11 のみ / 12 のみ
         out["mermaid"] = patch["mermaid"]
+    if patch.get("html_link") in HTML_LINK_MODES:         # 文書内のリンクから HTML・MHTML を開く: 確認する / 確認しない / 開かない
+        out["html_link"] = patch["html_link"]
     if "toc" in patch:
         toc = clean_toc(patch["toc"])
         if toc:

@@ -57,6 +57,17 @@ def drive():
         js("window.confirm = () => true; null")
         js("document.querySelector('#preview a[href$=\"mhtml\"]').click()"); time.sleep(1.5)
         check('MHTML の原本リンク: 確認で「はい」なら、開く', opened, [mh])
+        # 設定（確認する / 確認しない / 開かない）
+        js("openFontDlg(); null"); time.sleep(1)
+        check('設定画面に、HTML・MHTML のリンクの設定がある（既定は「確認してから開く」）', js("document.getElementById('fHtmlLink').value"), 'confirm')
+        js("var s = document.getElementById('fHtmlLink'); s.value = 'on'; s.dispatchEvent(new Event('change')); document.getElementById('fveil').hidden = true; null"); time.sleep(1)
+        opened.clear(); js("window.confirm = () => { window.__asked = true; return false; }; null")
+        js("document.querySelector('#preview a[href$=\"mhtml\"]').click()"); time.sleep(1.5)
+        check('「確認せずに開く」: 確認を出さずに、開く', (opened, js("!!window.__asked")), ([mh], False))
+        js("var s = document.getElementById('fHtmlLink'); s.value = 'off'; s.dispatchEvent(new Event('change')); null"); time.sleep(1)
+        opened.clear()
+        js("document.querySelector('#preview a[href$=\"mhtml\"]').click()"); time.sleep(1.5)
+        check('「開かない」: 開かない', opened, [])
         print('RESULT', sum(results), '/', len(results), flush=True)
     except Exception:
         import traceback; traceback.print_exc()

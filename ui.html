@@ -799,6 +799,10 @@ select, input[type=number] { font: inherit; color: var(--fg); background: var(--
     <h4 class="sec">Mermaid（図）</h4>
     <div class="row" style="margin-top:12px"><label>図（Mermaid）の版: <select id="fMermaid"><option value="auto">自動（従来の 11 で描き、描けない種類だけ 12）</option><option value="11">11 だけ（従来）</option><option value="12">12 だけ</option></select></label></div>
     <p class="hint">既定の「自動」では、今までの図は、従来の 11 で描きます（見た目は変わりません）。ユースケース図など、11 では描けない図の種類だけ、12 で描きます。12 の見た目に統一したいときは、「12 だけ」を選びます。</p>
+    <hr class="sec">
+    <h4 class="sec">HTML・MHTML のリンク</h4>
+    <div class="row" style="margin-top:12px"><label>文書内のリンクから、HTML・MHTML を開くとき: <select id="fHtmlLink"><option value="confirm">確認してから開く（既定）</option><option value="on">確認せずに開く</option><option value="off">開かない</option></select></label></div>
+    <p class="hint">Handy Convert が変換した HTML・MHTML の「原本」リンクなどを、ブラウザーで開くかどうかです。HTML は、開くとスクリプトが動くことがあります。信頼できるファイルだけを扱うなら「確認せずに開く」、HTML を開きたくないなら「開かない」を選びます。</p>
     <div class="row"><span class="grow"></span><button id="fdClose" class="primary">閉じる</button></div>
   </div>
 </div>
@@ -1506,6 +1510,7 @@ function buildFontRows() {
 async function openFontDlg() {
   buildFontRows();
   $('fMermaid').value = mermaidMode;
+  api.get_prefs().then(p => { $('fHtmlLink').value = (p && p.html_link) || 'confirm'; });
   $('fveil').hidden = false;
   if (!fontListLoaded) {
     fontListLoaded = true;
@@ -1538,6 +1543,7 @@ async function onFontInput(e) {
   if (part === 'diagram') await redrawKeepingPosition();
 }
 $('ftable').addEventListener('change', onFontInput);
+$('fHtmlLink').onchange = () => api.set_prefs({ html_link: $('fHtmlLink').value });
 $('fMermaid').onchange = async () => {
   mermaidMode = $('fMermaid').value; prefs.mermaid = mermaidMode; api.set_prefs({ mermaid: mermaidMode });
   await redrawKeepingPosition();

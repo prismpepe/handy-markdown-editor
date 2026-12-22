@@ -1110,14 +1110,17 @@ class Api:
                 path = os.path.join(os.path.dirname(current), rel)
         path = os.path.normpath(path)
         need_confirm = path.lower().endswith(CONFIRM_EXTENSIONS)
-        if not path.lower().endswith(OPEN_EXTENSIONS + CONFIRM_EXTENSIONS):
+        html_mode = uiprefs.clean_prefs({"html_link": load_settings().get("html_link")}).get("html_link", "confirm")
+        if not path.lower().endswith(OPEN_EXTENSIONS + CONFIRM_EXTENSIONS) or (need_confirm and html_mode == "off"):
             return {"error": "この種類のファイルは開けません（%s）" % os.path.basename(path)}
         if not os.path.isfile(path):
             return {"error": "ファイルが見つかりません: " + path}
         real = os.path.realpath(path)
         if not real.lower().endswith(OPEN_EXTENSIONS + CONFIRM_EXTENSIONS):      # リンク先の実体も同じ条件で確かめる
             return {"error": "この種類のファイルは開けません（%s）" % os.path.basename(real)}
-        if (need_confirm or real.lower().endswith(CONFIRM_EXTENSIONS)) and not confirmed:
+        if real.lower().endswith(CONFIRM_EXTENSIONS) and html_mode == "off":
+            return {"error": "HTML・MHTML は、設定で「開かない」になっています（%s）" % os.path.basename(real)}
+        if (need_confirm or real.lower().endswith(CONFIRM_EXTENSIONS)) and html_mode == "confirm" and not confirmed:
             return {"error": None, "confirm": os.path.basename(path)}          # 画面で確認を受けてから、confirmed=True で呼び直す
         try:
             os.startfile(path)

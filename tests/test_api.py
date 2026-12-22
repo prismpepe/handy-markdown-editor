@@ -407,3 +407,17 @@ def test_html_mhtml_は_確認を受けたときだけ開く(api, tmp_path, open
     opened.clear()
     assert api.open_local(str(tmp_path / "cur.md"), "none.mhtml", True)["error"]          # 確認済みでも、無いファイルは開かない
     assert opened == []
+
+
+def test_html_リンクの設定_開かない_確認せずに開く(api, tmp_path, opened):
+    (tmp_path / "a.mhtml").write_text("x", encoding="utf-8")
+    cur = str(tmp_path / "cur.md")
+    assert api.set_prefs({"html_link": "off"}) == {"html_link": "off"}
+    assert api.get_prefs()["html_link"] == "off"
+    opened.clear()
+    assert api.open_local(cur, "a.mhtml", True)["error"] and opened == []          # 開かない: 確認済みでも開かない
+    api.set_prefs({"html_link": "on"})
+    r = api.open_local(cur, "a.mhtml")
+    assert r["error"] is None and not r.get("confirm") and opened == [str(tmp_path / "a.mhtml")]          # 確認せずに開く
+    assert api.set_prefs({"html_link": "xxx"}) == {}          # 不正な値は保存しない
+    assert api.get_prefs()["html_link"] == "on"
