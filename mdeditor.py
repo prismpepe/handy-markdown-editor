@@ -1111,7 +1111,9 @@ class Api:
         path = os.path.normpath(path)
         need_confirm = path.lower().endswith(CONFIRM_EXTENSIONS)
         html_mode = uiprefs.clean_prefs({"html_link": load_settings().get("html_link")}).get("html_link", "confirm")
-        if not path.lower().endswith(OPEN_EXTENSIONS + CONFIRM_EXTENSIONS) or (need_confirm and html_mode == "off"):
+        if need_confirm and html_mode == "off":
+            return {"error": "HTML・MHTML は、設定で「開かない」になっています（%s）" % os.path.basename(path)}
+        if not path.lower().endswith(OPEN_EXTENSIONS + CONFIRM_EXTENSIONS):
             return {"error": "この種類のファイルは開けません（%s）" % os.path.basename(path)}
         if not os.path.isfile(path):
             return {"error": "ファイルが見つかりません: " + path}
